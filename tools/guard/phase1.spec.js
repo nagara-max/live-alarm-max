@@ -269,7 +269,7 @@ async function testAppBoot(browser, base) {
       .some(el => el.querySelector('#lnkTip, #lnkGoods, #boxSupport, a[href*="goods.html"]')));
     ok(mixed === false, u + ' の #ring・#standby の中に応援・グッズの要素がない');
     const ver = await page.evaluate(() => { const m = document.documentElement.innerHTML.match(/const APP_VERSION = '([\d.]+)'/); return m && m[1]; });
-    ok(ver === '1.14.4', u + ' の APP_VERSION が 1.14.4', ver);
+    ok(ver === '1.14.5', u + ' の APP_VERSION が 1.14.5', ver);
     await ctx.close();
   }
 }
