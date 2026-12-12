@@ -74,6 +74,9 @@ header.top h1{margin:0;flex:1;min-width:0;font-weight:400;line-height:1.15}
 .brand .b2{display:inline-block;font-size:clamp(19px,5.6vw,25px);letter-spacing:.03em;
   background:linear-gradient(90deg,#ffd166 0%,#ff8a3d 48%,#ff5fa2 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 2px 0 rgba(0,0,0,.35))}
+.brand .b3{display:flex;align-items:center;gap:6px;margin-top:4px;font-family:inherit;font-size:clamp(11.5px,3.3vw,13px);color:var(--muted);letter-spacing:.02em;font-weight:400}
+.brand .b3 i{flex:none;width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#ff8a3d,#ff5fa2);position:relative}
+.brand .b3 i::after{content:"";position:absolute;left:6.5px;top:5px;border-left:6px solid #fff;border-top:3px solid transparent;border-bottom:3px solid transparent}
 .brand small{font-size:.5em;color:var(--muted);-webkit-text-fill-color:var(--muted);margin-left:3px;letter-spacing:0;vertical-align:middle}
 .iconbtn{background:var(--panel);border:1px solid var(--line);border-radius:10px;height:40px;min-width:40px;padding:0 12px;cursor:pointer}
 .btn{border-radius:12px;padding:11px 16px;cursor:pointer;background:var(--panel2);border:1px solid var(--line);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -392,7 +395,7 @@ html:not(.public) .pubonly{display:none!important}
   <!-- 古い住所（GitHub Pages）で開いた時だけ表示 -->
   <div class="movebar" id="moveBar" style="display:none"><div style="flex:1;min-width:0"><b>🚚 新しい住所に引っ越しました</b><span class="sm2">アラームはボタン1つで引き継げます</span></div><button class="btn primary sm" id="moveBarBtn">引っ越す</button></div>
   <header class="top">
-    <h1 class="brand"><span class="b1">推しと共に</span><span class="b2">目覚ましアラーム<small>(仮)</small></span></h1>
+    <h1 class="brand"><span class="b1">推しと共に</span><span class="b2">目覚ましアラーム<small>(仮)</small></span><span class="b3"><i aria-hidden="true"></i>好きな YouTube で目覚める</span></h1>
     <button class="iconbtn helpbtn" id="btnHelp">使いかた</button>
     <button class="iconbtn" id="btnSettings" aria-label="設定">⚙</button>
   </header>
@@ -411,8 +414,8 @@ html:not(.public) .pubonly{display:none!important}
 
   <!-- アラームが0件の時だけ表示（CSS の :has で切り替え） -->
   <section class="card" id="firstRun">
-    <h2>まだアラームがありません</h2>
-    <p>推しのチャンネルと時刻を選ぶだけ。<br>決めた時刻に、最新の配信や動画が流れます。</p>
+    <h2>好きな YouTube で起きよう</h2>
+    <p>チャンネルと起きる時刻を選ぶだけ。<br>その時刻に、最新の配信や動画が自動で流れます。</p>
     <button class="btn primary block" id="btnFirstRun">＋ 最初のアラームを作る</button>
     <div class="hint">人気：ウェザーニュース・日テレNEWS など（追加画面から選べます）</div>
   </section>
@@ -758,7 +761,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.14.4'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.14.5'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
