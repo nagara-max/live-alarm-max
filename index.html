@@ -1544,8 +1544,8 @@ let audioUnlocked = false, chimeOn = false, chimeViaSilent = false, chimeStopTim
 /* 起きている人へのアラーム音は少し待つ：最後に画面に触れた時刻（直前 2 分以内なら「起きている」とみなす） */
 let lastTapAt = 0;
 const AWAKE_MS = 2 * 60 * 1000, AWAKE_WAIT = 20 * 1000;
-let awakeTimer = null, awakeTick = null;
-function clearAwakeWait() { clearTimeout(awakeTimer); clearInterval(awakeTick); awakeTimer = awakeTick = null; }
+let awakeTimer = null, awakeTick = null, awakeGo = null, chimeRampToLoop = null;
+function clearAwakeWait() { clearTimeout(awakeTimer); clearInterval(awakeTick); awakeTimer = awakeTick = awakeGo = null; }
 const isAwake = firedAt => document.visibilityState === 'visible' && lastTapAt > 0 && lastTapAt >= (firedAt || Date.now()) - AWAKE_MS;
 /* 無音のループを流しておくか（「画面ロック中も鳴らす」の待機中・スヌーズ中。音声が途切れず、あとでアラーム音をスクリプトから確実に鳴らせる） */
 const silentWanted = () => (standbyOn && state.settings.lockMode) || (!!state.snooze && state.settings.chime);
@@ -1584,13 +1584,13 @@ function startChime(vol, opts = {}) {
   if (ramp) {
     // だんだん大きくなる音を1回 → 終わったらいつもの音量のループ（ended が来ない時のために 25 秒のタイマーでも切り替える）
     const toLoop = () => {
-      clearTimeout(chimeRampTimer); chimeEl.onended = null;
+      clearTimeout(chimeRampTimer); chimeEl.onended = null; chimeRampToLoop = null;
       if (!chimeOn || chimeViaSilent || chimeEl.loop) return;
       chimeEl.src = chimeURL(vol); chimeEl.loop = true;
       chimeEl.play().catch(viaSilent);
     };
     chimeEl.loop = false; chimeEl.src = chimeRampURL(vol);
-    chimeEl.onended = toLoop;
+    chimeEl.onended = toLoop; chimeRampToLoop = toLoop;
     chimeRampTimer = setTimeout(toLoop, (RAMP_SEC + 5) * 1000);
   } else { chimeEl.src = chimeURL(vol); chimeEl.loop = true; }
   chimeEl.play().catch(() => { clearTimeout(chimeRampTimer); chimeEl.onended = null; viaSilent(); });
@@ -1605,18 +1605,27 @@ function chimeAfterWait(vol, msgFn, ok, after) {
   const seq = ringSeq, until = Date.now() + AWAKE_WAIT;
   const upd = () => setRingMsg(msgFn(Math.max(1, Math.ceil((until - Date.now()) / 1000))), 'warn');
   upd(); awakeTick = setInterval(upd, 1000);
-  awakeTimer = setTimeout(() => {
+  const go = () => {
     clearAwakeWait();
     if (seq !== ringSeq || (ok && !ok())) return;
-    track('chime_delayed', { ch: current?.alarm?.channelId, sec: AWAKE_WAIT / 1000 });
-    startChime(vol, { delay: AWAKE_WAIT / 1000 });
+    const sec = Math.round((Date.now() - (until - AWAKE_WAIT)) / 1000);
+    track('chime_delayed', { ch: current?.alarm?.channelId, sec });
+    startChime(vol, { delay: sec });
     if (after) after();
-  }, AWAKE_WAIT);
+  };
+  awakeGo = go; awakeTimer = setTimeout(go, AWAKE_WAIT);
 }
+/* 待っている間・だんだん大きくしている間に画面がロックされた（見えなくなった）時は、待たずに設定音量のループへ
+ *  （ロック中はタイマーや ended が動かないことがあるため。ロック中はすぐ鳴らす、という決まりに合わせる） */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') return;
+  if (awakeGo) awakeGo();
+  else if (chimeRampToLoop && chimeOn && !chimeEl.loop && !chimeViaSilent) chimeRampToLoop();
+});
 function stopChime() {
   clearAwakeWait();
   if (!chimeOn) return;
-  chimeOn = false; clearTimeout(chimeStopTimer); clearTimeout(chimeRampTimer); chimeEl.onended = null;
+  chimeOn = false; clearTimeout(chimeStopTimer); clearTimeout(chimeRampTimer); chimeEl.onended = null; chimeRampToLoop = null;
   chimeEl.pause();
   if (chimeViaSilent) {
     chimeViaSilent = false; silentEl.src = SILENT_URL;
