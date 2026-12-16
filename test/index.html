@@ -344,6 +344,9 @@ html:not(.public) .pubonly{display:none!important}
 #ring .rmsg{margin:10px auto;max-width:960px;width:100%}
 #ring .rbtns{display:flex;gap:10px;flex-wrap:wrap;max-width:960px;width:100%;margin:10px auto 0}
 #ring .rbtns .btn{flex:1;min-width:140px}
+#ring #rSnooze{flex:1 1 100%;min-height:64px;font-size:21px;font-weight:800;background:#f3f4f6;color:#111;border-color:#f3f4f6;border-radius:16px}
+.chsearch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#snzBar{color:var(--text);font-size:15px}
 #ring .vol{max-width:960px;width:100%;margin:10px auto 0}
 /* block */
 #block{position:fixed;inset:0;background:var(--bg);z-index:100;display:none;align-items:center;justify-content:center;padding:24px;text-align:center}
@@ -420,6 +423,8 @@ html:not(.public) .pubonly{display:none!important}
     <div class="hint">人気：ウェザーニュース・日テレNEWS など（追加画面から選べます）</div>
   </section>
 
+  <div class="note" id="snzBar" style="display:none"><div class="row"><span class="spacer">💤 スヌーズ中：<b id="snzBarTime"></b> にもう一度鳴ります</span><button class="btn sm" id="snzBarCancel">取り消す</button></div></div>
+
   <section class="card hero">
     <div class="label">次のアラーム</div>
     <div class="next" id="nextTime">—</div>
@@ -463,15 +468,15 @@ html:not(.public) .pubonly{display:none!important}
   </div>
 
   <div class="field" id="boxCh">
-    <span class="flabel"><span class="step">2</span>チャンネル</span>
+    <span class="flabel"><span class="step">2</span>チャンネル <small class="muted">名前で検索できます</small></span>
     <div class="row">
-      <input class="input" id="fChannel" placeholder="チャンネルのリンク または @ハンドル" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="done">
+      <input class="input" id="fChannel" placeholder="🔍 チャンネル名で検索（リンク・@ハンドルも可）" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="search">
       <div class="pastecol"><button class="btn" data-paste="fChannel">貼り付け</button><button type="button" class="btn dupbtn" data-dupopen="ch">複製</button></div>
     </div>
     <div class="duplist" id="dupListCh" style="display:none"></div>
-    <div class="hint">YouTube アプリでチャンネルを開き「共有」→「リンクをコピー」して貼り付けるだけでOK。動画のリンクやチャンネル名でも探せます。</div>
-    <div id="chTop"></div>
     <div id="chResult"></div>
+    <div class="hint">チャンネル名を入れて「検索」を押すと候補が出ます。YouTube の「共有」→「リンクをコピー」で貼り付けても OK（動画のリンクでも探せます）。</div>
+    <div id="chTop"></div>
   </div>
 
   <div class="field" id="boxVideo" style="display:none">
@@ -556,6 +561,15 @@ html:not(.public) .pubonly{display:none!important}
       <label class="chbox" style="margin-top:10px;font-size:15px"><input type="checkbox" id="sLockMode"> <span>画面ロック中も、アラーム音で起こす <small style="color:var(--muted);white-space:nowrap">（実験的）</small></span></label>
       <div class="hint">「画面を暗くする」を押したあとに <b>iPhone の画面をロック（消灯）した</b>時のための設定です。オフだと、ロック中は何も鳴りません。オンにすると時刻にアラーム音が鳴り、ロックを解除すると YouTube が始まります（ロック中は YouTube を流せないため）。電池を多く使います。<span id="lockNeedsChime" style="display:none;color:var(--accent)"><br>※ 上の「アラーム音で起こす」がオンの時だけ使えます。</span></div>
     </div>
+  </div>
+  <div class="field" id="boxSnooze">
+    <span class="flabel">スヌーズの長さ</span>
+    <select class="input" id="sSnoozeMin">
+      <option value="5">5分</option>
+      <option value="10">10分</option>
+      <option value="15">15分</option>
+    </select>
+    <div class="hint">鳴っている画面で「💤 スヌーズ」を押すと、この時間のあとにもう一度鳴ります（最大3回まで）。</div>
   </div>
   <div class="field pubonly" style="margin-top:8px">
     <label class="chbox"><input type="checkbox" id="sStats" checked> 匿名の利用統計を送信して改善に協力する</label>
@@ -698,6 +712,7 @@ html:not(.public) .pubonly{display:none!important}
   <div class="st" id="sbStatus"></div>
   <div class="sbtns">
     <button class="btn" id="sbPrime" style="display:none">🔈 朝の音を準備する</button>
+    <button class="btn" id="sbSnzCancel" style="display:none">スヌーズをやめる</button>
     <button class="btn" id="sbExit">終了</button>
   </div>
 </div>
@@ -712,9 +727,10 @@ html:not(.public) .pubonly{display:none!important}
   <div class="rmsg note" id="rMsg" style="display:none"></div>
   <div class="vol" id="rVolBox"><label class="small muted">音量 <b id="rVolLabel"></b></label><input type="range" id="rVol" min="0" max="100" step="5"></div>
   <div class="rbtns">
+    <button class="btn" id="rSnooze" style="display:none">💤 スヌーズ（5分）</button>
+    <button class="btn" id="rClose">止める</button>
     <a class="btn" id="rOpenYT" href="#" target="_blank" rel="noopener">YouTubeで開く</a>
-    <button class="btn" id="rStopChime" style="display:none">アラーム音を止める</button>
-    <button class="btn primary" id="rClose">閉じる</button>
+    <button class="btn" id="rStopChime" style="display:none">アラーム音だけ消す</button>
   </div>
 </div>
 
@@ -761,7 +777,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.14.5'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.15.0'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -793,12 +809,14 @@ const b64u = str => btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').
 const unb64u = b => decodeURIComponent(escape(atob(b.replace(/-/g, '+').replace(/_/g, '/'))));
 /* 音量を 0〜100・5きざみの数にそろえる（数でなければ 60） */
 function normVol(v) { return typeof v === 'number' && isFinite(v) ? Math.min(100, Math.max(0, Math.round(v / 5) * 5)) : 60; }
+/* スヌーズの長さ（分）：5・10・15 のどれか（それ以外は 5） */
+function normSnz(v) { return [5, 10, 15].includes(Number(v)) ? Number(v) : 5; }
 function writeCarry() {
   if (!isIOS || isStandalone) return;
   try {
     const st = state.settings;
     const pack = { v: 1, a: state.alarms.slice(0, 15).map(a => [a.play || 'live', a.channelId, (a.channelTitle || '').slice(0, 40), a.mode, a.time, (a.days || []).join(','), a.volume, a.skipHolidays ? 1 : 0, a.preferLive === false ? 0 : 1, a.enabled ? 1 : 0, (a.label || '').slice(0, 30), a.fixedVideoId || '']),
-      s: [st.introSeen ? 1 : 0, st.consentAt || 0, st.stats === false ? 0 : 1, st.chime ? 1 : 0, st.lockMode ? 1 : 0, normVol(st.defaultVolume)] };
+      s: [st.introSeen ? 1 : 0, st.consentAt || 0, st.stats === false ? 0 : 1, st.chime ? 1 : 0, st.lockMode ? 1 : 0, normVol(st.defaultVolume), normSnz(st.snoozeMin)] };
     const parts = b64u(JSON.stringify(pack)).match(/.{1,3000}/g) || [];
     if (parts.length > 4) return;
     for (let i = 0; i < 4; i++) ckSet(CK_CARRY + i, parts[i] || '', parts[i] ? 34560000 : 0);
@@ -812,7 +830,7 @@ function readCarry() {
     if (!pack || pack.v !== 1 || !Array.isArray(pack.a)) return null;
     const alarms = sanitizeAlarms(pack.a.map(x => ({ play: x[0], channelId: x[1], channelTitle: x[2], mode: x[3], time: x[4], days: String(x[5] || '').split(','), volume: x[6], skipHolidays: !!x[7], preferLive: !!x[8], enabled: !!x[9], label: x[10], fixedVideoId: x[11] || undefined })));
     const s = pack.s || [];
-    return { alarms, settings: { introSeen: !!s[0], consentAt: Number(s[1]) || 0, stats: s[2] !== 0, chime: s[3] !== 0, lockMode: !!s[4], defaultVolume: normVol(s[5]) } };
+    return { alarms, settings: { introSeen: !!s[0], consentAt: Number(s[1]) || 0, stats: s[2] !== 0, chime: s[3] !== 0, lockMode: !!s[4], defaultVolume: normVol(s[5]), snoozeMin: normSnz(s[6]) } };
   } catch (e) { return null; }
 }
 /* アラーム・設定・ブラウザIDをまとめる（新しい住所への引っ越し／アプリの中のブラウザ → Safari の引き継ぎで使う） */
@@ -820,7 +838,7 @@ function carryPack() {
   const st = state.settings;
   let u = ''; try { u = UID; } catch (e) {}
   return { v: 1, u, f: IN_APP ? inAppName() : '', a: state.alarms.map(a => ({ ...a, lastVideo: undefined, savedAt: undefined })),
-    s: { introSeen: !!st.introSeen, consentAt: st.consentAt || 0, stats: st.stats !== false, chime: !!st.chime, lockMode: !!st.lockMode, defaultVolume: normVol(st.defaultVolume), openMode: st.openMode, owner: !!st.owner } };
+    s: { introSeen: !!st.introSeen, consentAt: st.consentAt || 0, stats: st.stats !== false, chime: !!st.chime, lockMode: !!st.lockMode, defaultVolume: normVol(st.defaultVolume), snoozeMin: normSnz(st.snoozeMin), openMode: st.openMode, owner: !!st.owner } };
 }
 /* ---------- 新しい住所への引っ越し（GitHub Pages → Cloudflare Pages） ----------
  *  古い住所で開くと案内を出し、アラーム・設定・ブラウザIDを URL の # の後ろに入れて新しい住所へ運ぶ
@@ -846,8 +864,9 @@ let firstStandaloneLaunch = false;
 const defaults = () => ({
   apiKey: '', keyOK: false,
   alarms: [],
-  settings: { openMode: 'auto', lockMode: false, chime: true, introSeen: false, stats: true, consentAt: 0, defaultVolume: 60 },
+  settings: { openMode: 'auto', lockMode: false, chime: true, introSeen: false, stats: true, consentAt: 0, defaultVolume: 60, snoozeMin: 5 },
   lastFired: {},
+  snooze: null,   // スヌーズ中：{ id, at, n, vid, vt, live, first }（再読み込みしても残す。引き継ぎ・バックアップには入れない）
   holidayCache: null,
 });
 let storageOK = true;
@@ -862,6 +881,7 @@ if (movedIn) {   // 古い住所から運ばれてきたアラームを取り込
   if (!had) {
     ['chime', 'lockMode', 'stats', 'introSeen'].forEach(k => { if (typeof s0[k] === 'boolean') st[k] = s0[k]; });
     if (typeof s0.defaultVolume === 'number') st.defaultVolume = normVol(s0.defaultVolume);
+    if (s0.snoozeMin !== undefined) st.snoozeMin = normSnz(s0.snoozeMin);
     if (['auto', 'embed', 'newtab'].includes(s0.openMode)) st.openMode = s0.openMode;
   }
   if (s0.owner === true) st.owner = true;
@@ -1505,11 +1525,30 @@ function chimeSamples(vol) {
 const SILENT_URL = (() => { const s = new Float32Array(RATE); for (let i = 0; i < s.length; i++) s[i] = (i % 2 ? 1 : -1) / 32767; return wavURL(s, RATE); })();
 const chimeCache = {};
 const chimeURL = vol => chimeCache[vol] || (chimeCache[vol] = wavURL(chimeSamples(vol), RATE));
+/* だんだん大きくなるアラーム音（約 21 秒）：今の 1.6 秒の音型を 13 回くり返し、振幅を設定値の 25% → 100%（20 秒で）に上げる
+ *  - iPhone は <audio> の volume をスクリプトで変えられないので、今と同じく音量を WAV に焼き込む（Web Audio は使わない：マナーモードで消されやすい）
+ *  - 画面が見えている時だけ使う。鳴り終わったら（ended・25 秒のタイマー）いつもの音量のループに切り替える */
+const RAMP_SEC = 20, RAMP_FROM = 0.25;
+const chimeRampCache = {};
+function chimeRampSamples(vol) {
+  const base = chimeSamples(vol), L = base.length, total = L * 13, s = new Float32Array(total), end = RATE * RAMP_SEC;
+  for (let i = 0; i < total; i++) s[i] = base[i % L] * (RAMP_FROM + (1 - RAMP_FROM) * Math.min(1, i / end));
+  return s;
+}
+const chimeRampURL = vol => chimeRampCache[vol] || (chimeRampCache[vol] = wavURL(chimeRampSamples(vol), RATE));
 
 const silentEl = new Audio(); silentEl.loop = true; silentEl.preload = 'auto'; silentEl.setAttribute('playsinline', '');
 const chimeEl = new Audio(); chimeEl.loop = true; chimeEl.preload = 'auto'; chimeEl.setAttribute('playsinline', '');
 let ringIsTest = false;   // いま表示中の再生画面がテスト再生かどうか
-let audioUnlocked = false, chimeOn = false, chimeViaSilent = false, chimeStopTimer = null;
+let audioUnlocked = false, chimeOn = false, chimeViaSilent = false, chimeStopTimer = null, chimeRampTimer = null;
+/* 起きている人へのアラーム音は少し待つ：最後に画面に触れた時刻（直前 2 分以内なら「起きている」とみなす） */
+let lastTapAt = 0;
+const AWAKE_MS = 2 * 60 * 1000, AWAKE_WAIT = 20 * 1000;
+let awakeTimer = null, awakeTick = null, awakeGo = null, chimeRampToLoop = null;
+function clearAwakeWait() { clearTimeout(awakeTimer); clearInterval(awakeTick); awakeTimer = awakeTick = awakeGo = null; }
+const isAwake = firedAt => document.visibilityState === 'visible' && lastTapAt > 0 && lastTapAt >= (firedAt || Date.now()) - AWAKE_MS;
+/* 無音のループを流しておくか（「画面ロック中も鳴らす」の待機中・スヌーズ中。音声が途切れず、あとでアラーム音をスクリプトから確実に鳴らせる） */
+const silentWanted = () => (standbyOn && state.settings.lockMode) || (!!state.snooze && state.settings.chime);
 
 /* 音の出し方（iPhone）
  *  ふだん        ：ほかのアプリの音（小窓で流している動画や音楽など）を止めない設定にしておく
@@ -1518,7 +1557,7 @@ function syncAudioMode() {
   try {
     if (!navigator.audioSession) return;
     const ringOpen = document.getElementById('ring').classList.contains('open') && !priming;
-    const alarm = chimeOn || ringOpen || (standbyOn && state.settings.lockMode);
+    const alarm = chimeOn || ringOpen || (standbyOn && state.settings.lockMode) || !!state.snooze;
     const type = alarm ? 'playback' : 'ambient';
     if (navigator.audioSession.type !== type) navigator.audioSession.type = type;
   } catch (e) {}
@@ -1530,25 +1569,67 @@ function unlockAudio() { // タップ操作の中で呼ぶ → 以後スクリ�
   chimeEl.src = SILENT_URL;
   chimeEl.play().then(() => { chimeEl.pause(); audioUnlocked = true; }).catch(() => {});
   silentEl.src = SILENT_URL;
-  silentEl.play().then(() => { if (!(standbyOn && state.settings.lockMode)) silentEl.pause(); }).catch(() => {});
+  silentEl.play().then(() => { if (!silentWanted()) silentEl.pause(); }).catch(() => {});
 }
-function startChime(vol) {
+/* opts.ramp=false：だんだん大きくしない／opts.delay：起きている人のために待った秒数（統計用） */
+function startChime(vol, opts = {}) {
+  clearAwakeWait();
   if (!state.settings.chime || chimeOn || ringIsTest) return;   // テスト再生ではアラーム音を鳴らさない
-  track('chime', { ch: current?.alarm?.channelId, hidden: document.visibilityState !== 'visible' });
+  const hidden = document.visibilityState !== 'visible';
+  const ramp = opts.ramp !== false && !hidden;   // 画面が見えていない時（ロック中・別タブ）は今までどおり、すぐ設定音量
+  track('chime', { ch: current?.alarm?.channelId, hidden, ramp: ramp ? 1 : 0, delay: opts.delay, snz: ringSnz || undefined });
   chimeOn = true; syncAudioMode();
-  chimeEl.src = chimeURL(vol); chimeEl.loop = true;
-  chimeEl.play().catch(() => { chimeViaSilent = true; silentEl.src = chimeURL(vol); silentEl.play().catch(() => {}); });
+  const viaSilent = () => { chimeViaSilent = true; silentEl.src = chimeURL(vol); silentEl.loop = true; silentEl.play().catch(() => {}); };
+  clearTimeout(chimeRampTimer); chimeEl.onended = null;
+  if (ramp) {
+    // だんだん大きくなる音を1回 → 終わったらいつもの音量のループ（ended が来ない時のために 25 秒のタイマーでも切り替える）
+    const toLoop = () => {
+      clearTimeout(chimeRampTimer); chimeEl.onended = null; chimeRampToLoop = null;
+      if (!chimeOn || chimeViaSilent || chimeEl.loop) return;
+      chimeEl.src = chimeURL(vol); chimeEl.loop = true;
+      chimeEl.play().catch(viaSilent);
+    };
+    chimeEl.loop = false; chimeEl.src = chimeRampURL(vol);
+    chimeEl.onended = toLoop; chimeRampToLoop = toLoop;
+    chimeRampTimer = setTimeout(toLoop, (RAMP_SEC + 5) * 1000);
+  } else { chimeEl.src = chimeURL(vol); chimeEl.loop = true; }
+  chimeEl.play().catch(() => { clearTimeout(chimeRampTimer); chimeEl.onended = null; viaSilent(); });
   setMediaMeta('⏰ アラーム', 'ロック解除で YouTube を再生します');
   $('#rStopChime').style.display = '';
   clearTimeout(chimeStopTimer); chimeStopTimer = setTimeout(stopChime, 15 * 60 * 1000);
 }
+/* 起きている人には、20 秒タップがなければアラーム音（スヌーズ・テスト再生では使わない）
+ *  ok() が false になっていたら（音を出すボタンを押した等）鳴らさない。閉じる・スヌーズでも取り消す（ringSeq） */
+function chimeAfterWait(vol, msgFn, ok, after) {
+  clearAwakeWait();
+  const seq = ringSeq, until = Date.now() + AWAKE_WAIT;
+  const upd = () => setRingMsg(msgFn(Math.max(1, Math.ceil((until - Date.now()) / 1000))), 'warn');
+  upd(); awakeTick = setInterval(upd, 1000);
+  const go = () => {
+    clearAwakeWait();
+    if (seq !== ringSeq || (ok && !ok())) return;
+    const sec = Math.round((Date.now() - (until - AWAKE_WAIT)) / 1000);
+    track('chime_delayed', { ch: current?.alarm?.channelId, sec });
+    startChime(vol, { delay: sec });
+    if (after) after();
+  };
+  awakeGo = go; awakeTimer = setTimeout(go, AWAKE_WAIT);
+}
+/* 待っている間・だんだん大きくしている間に画面がロックされた（見えなくなった）時は、待たずに設定音量のループへ
+ *  （ロック中はタイマーや ended が動かないことがあるため。ロック中はすぐ鳴らす、という決まりに合わせる） */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') return;
+  if (awakeGo) awakeGo();
+  else if (chimeRampToLoop && chimeOn && !chimeEl.loop && !chimeViaSilent) chimeRampToLoop();
+});
 function stopChime() {
+  clearAwakeWait();
   if (!chimeOn) return;
-  chimeOn = false; clearTimeout(chimeStopTimer);
+  chimeOn = false; clearTimeout(chimeStopTimer); clearTimeout(chimeRampTimer); chimeEl.onended = null; chimeRampToLoop = null;
   chimeEl.pause();
   if (chimeViaSilent) {
     chimeViaSilent = false; silentEl.src = SILENT_URL;
-    if (standbyOn && state.settings.lockMode) silentEl.play().catch(() => {});
+    if (silentWanted()) silentEl.play().catch(() => {});
   }
   $('#rStopChime').style.display = 'none';
   syncAudioMode();
@@ -1604,7 +1685,7 @@ function onPlayerState(e) {
     if (current && !testMode && !current.reported) {
       current.reported = true;
       if (!current.test && !state.settings.firstPlayAt) { state.settings.firstPlayAt = Date.now(); save(); }
-      track(current.test ? 'test_play_start' : 'play_start', { ch: current.alarm.channelId, title: current.alarm.channelTitle, vid: current.videoId, vtitle: current.title, live: current.isLive, via: 'embed', muted: mutedAuto, ms: Date.now() - current.firedAt });
+      track(current.test ? 'test_play_start' : 'play_start', { ch: current.alarm.channelId, title: current.alarm.channelTitle, vid: current.videoId, vtitle: current.title, live: current.isLive, via: 'embed', muted: mutedAuto, ms: Date.now() - current.firedAt, snz: current.snz || undefined });
     }
     if (testMode) {
       track('prime_ok');
@@ -1643,12 +1724,14 @@ function onPlayerError(e) {
  * ========================================================= */
 let priming = false, primedAt = 0, primeTimer = null, cuedId = '';
 function cueNext() {   // 次に鳴るアラームの動画を前もって読み込んでおく（タップした瞬間に再生を始められるように）
+  if (state.snooze) return;   // スヌーズ中は一時停止中の動画を差し替えない（同じプレーヤーで続きを流すため）
   if (!isMobile || priming || !player || typeof player.cueVideoById !== 'function' || $('#ring').classList.contains('open')) return;
   const nx = nextOverall(), v = nx && nx.alarm.lastVideo;
   if (!v || cuedId === v.id) return;
   try { player.cueVideoById(v.id); cuedId = v.id; } catch (e) {}
 }
 function primeForMorning(manualOnly) {
+  if (state.snooze) return false;   // スヌーズ中は準備しない（一時停止中の動画を差し替えないため）
   if (!isMobile || priming || !player || typeof player.playVideo !== 'function' || $('#ring').classList.contains('open')) return false;
   if (primedAt) return false;   // このページではもう準備できている
   const nx = nextOverall(), v = nx && nx.alarm.lastVideo;
@@ -1677,12 +1760,12 @@ function primeForMorning(manualOnly) {
 }
 /* 暗い時計の画面の「朝の音を準備する」ボタン */
 async function primeFromButton(auto) {
-  if (priming || primedAt) return;
+  if (priming || primedAt || state.snooze) return;
   const nx = nextOverall(); if (!nx) return;
   if (auto !== true && player && typeof player.playVideo === 'function' && nx.alarm.lastVideo) { primeForMorning(false); return; }   // すぐ始められる時（タップの中）
   if (auto !== true) toast('準備しています…', 4000);
   try { await withTimeout(ensurePlayer(), 15000); if (!nx.alarm.lastVideo) await withTimeout(resolveVideo(nx.alarm), 12000); } catch (e) {}
-  if (!standbyOn || primedAt || priming) return;
+  if (!standbyOn || primedAt || priming || state.snooze) return;
   if (!primeForMorning(true) && auto !== true) toast('いまは準備できませんでした。朝はアラーム音で起こし、ボタン1回で YouTube の音に切り替えられます', 5000);
 }
 function endPrime(ok) {
@@ -1699,12 +1782,24 @@ function endPrime(ok) {
 
 let pending = null;
 let ringSeq = 0;   // 再生画面を開くたび・閉じるたびに増える番号（閉じた後に、待っていた処理が画面を開き直さないように）
-async function fire(a, isTest = false) {
+/* いま鳴っているアラーム（スヌーズ用）：ringAlarm＝アラーム、ringSnz＝何回目のスヌーズの再鳴動か（最初の鳴動は 0）、ringFirst＝最初に鳴った時刻 */
+let ringAlarm = null, ringSnz = 0, ringFirst = 0;
+/* snz：スヌーズの再鳴動の時の state.snooze の中身（同じ動画を、同じプレーヤーで続きから流す） */
+async function fire(a, isTest = false, snz = null) {
   if (priming) endPrime(false);
   const firedAt = Date.now(), seq = ++ringSeq;
   let video = null, fromCache = false, errKind = '';
-  track(isTest ? 'test_fire' : 'alarm_fire', { ch: a.channelId, title: a.channelTitle, mode: a.mode, play: a.play || 'live', standby: standbyOn, visible: document.visibilityState === 'visible', primed: !!primedAt });
+  ringAlarm = a; ringSnz = snz ? snz.n : 0; ringFirst = snz ? (snz.first || firedAt) : firedAt;
+  if (snz) track('snooze_fire', { ch: a.channelId, vid: snz.vid, n: snz.n, same: snoozeSamePlayer(snz.vid), late: firedAt - snz.at, visible: document.visibilityState === 'visible', standby: standbyOn });
+  else track(isTest ? 'test_fire' : 'alarm_fire', { ch: a.channelId, title: a.channelTitle, mode: a.mode, play: a.play || 'live', standby: standbyOn, visible: document.visibilityState === 'visible', primed: !!primedAt });
   ringIsTest = isTest;
+  if (snz && snz.vid) {
+    const v = { id: snz.vid, title: snz.vt || '', isLive: !!snz.live };
+    showRing(a, v, 'アラーム');
+    syncAudioMode();
+    await startVideo(a, v, { firedAt, seq, snz: snz.n });
+    return;
+  }
   showRing(a, null, isTest ? 'テスト再生' : 'アラーム');
   syncAudioMode();   // ここからは音を優先（マナーモードでも鳴らす）
   setRingMsg('⏳ 流す動画を確認しています…');
@@ -1717,15 +1812,21 @@ async function fire(a, isTest = false) {
   if (!video) {
     track('video_none', { ch: a.channelId, kind: errKind || 'nolive', test: isTest });
     if (isTest) { setRingMsg('再生できる動画が見つかりませんでした。本番では、この場合アラーム音で起こします。', 'warn'); return; }
-    if (!a.lastVideo) setRingMsg('再生できる動画が見つからなかったため、アラーム音を鳴らしています。', 'warn');
+    const noneMsg = '再生できる動画が見つからなかったため、アラーム音を鳴らしています。';
+    if (!snz && state.settings.chime && isAwake(firedAt)) {   // 起きている人（直前に操作していた）には 20 秒待ってから
+      chimeAfterWait(a.volume, n => `⏰ アラームの時刻です。再生できる動画が見つかりませんでした（${n} 秒後にアラーム音が鳴ります）`, null, () => setRingMsg(noneMsg, 'warn'));
+      return;
+    }
+    if (!a.lastVideo) setRingMsg(noneMsg, 'warn');
     startChime(a.volume); return;
   }
   track('video_found', { ch: a.channelId, title: a.channelTitle, vid: video.id, vtitle: video.title, live: video.isLive, cached: fromCache, test: isTest });
-  await startVideo(a, video, { test: isTest, firedAt, seq });
+  await startVideo(a, video, { test: isTest, firedAt, seq, snz: ringSnz });
 }
 async function startVideo(a, video, meta = {}) {
   if (meta.seq && meta.seq !== ringSeq) return;
-  current = { videoId: video.id, title: video.title, isLive: !!video.isLive, volume: a.volume, alarm: a, test: !!meta.test, firedAt: meta.firedAt || Date.now(), reported: false, shownAt: Date.now() };
+  // current は鳴るたびに作り直す（スヌーズの再鳴動でも everPlayed・reported・mutedAuto・userTapped を前の鳴動から持ち越さない）
+  current = { videoId: video.id, title: video.title, isLive: !!video.isLive, volume: a.volume, alarm: a, test: !!meta.test, firedAt: meta.firedAt || Date.now(), reported: false, shownAt: Date.now(), snz: meta.snz || 0 };
   const reportNewTab = () => { current.reported = true; track(current.test ? 'test_play_start' : 'play_start', { ch: a.channelId, title: a.channelTitle, vid: video.id, vtitle: video.title, live: !!video.isLive, via: 'newtab', ms: Date.now() - current.firedAt }); };
   showRing(a, video);
   const hidden = document.visibilityState !== 'visible';
@@ -1743,7 +1844,16 @@ async function startVideo(a, video, meta = {}) {
   const p = await ensurePlayer();
   if (meta.seq && meta.seq !== ringSeq) return;
   playing = false;
-  try { p.loadVideoById(video.id); p.unMute(); p.setVolume(a.volume); p.playVideo(); } catch (e) {}
+  // スヌーズの再鳴動で、同じプレーヤーが同じ動画を持っている時は読み込み直さずに続きから（iPhone で音が出る見込みが高い）
+  let resumed = false;
+  if (meta.snz) { try { resumed = p.getVideoData().video_id === video.id; } catch (e) {} }
+  try {
+    if (resumed) {
+      p.unMute(); p.setVolume(a.volume);
+      if (video.isLive) { const d = p.getDuration(); if (d > 0) p.seekTo(d, true); }   // ライブ配信中なら最新の位置へ
+      p.playVideo();
+    } else { p.loadVideoById(video.id); p.unMute(); p.setVolume(a.volume); p.playVideo(); }
+  } catch (e) {}
   $('#rVol').value = a.volume; $('#rVolLabel').textContent = a.volume;
   showTapSound(false);
   clearTimeout(verifyTimer);
@@ -1756,21 +1866,25 @@ async function startVideo(a, video, meta = {}) {
     if (playing || current.everPlayed) return;
     let st = -1; try { st = p.getPlayerState(); } catch (e) {}
     if (st === 3 && Date.now() - startedAt < 8000) { verifyTimer = setTimeout(check, 1000); return; }
-    track('play_blocked', { ch: a.channelId, vid: video.id, test: !!meta.test, st, primed: !!primedAt });
+    // 起きている人（本番・画面が見えている・直前 2 分以内に画面に触れた）には、まずオレンジのボタンだけ出し、20 秒タップがなければアラーム音
+    const awake = !meta.test && !meta.snz && state.settings.chime && isAwake(current.firedAt);
+    track('play_blocked', { ch: a.channelId, vid: video.id, test: !!meta.test, st, primed: !!primedAt, awake: awake ? 1 : undefined, snz: meta.snz || undefined, resumed: resumed ? 1 : undefined });
     current.mutedAuto = true;
     try { p.mute(); p.playVideo(); } catch (e) {}
     showTapSound(true);
-    startChime(a.volume);   // テスト再生では鳴らさない
-    // プレーヤーの中のボタンで音を出した場合も、同じように切り替える
     const c = current;
+    const blockedMsg = () => setRingMsg(meta.test
+      ? '音つきの自動再生が止められました。オレンジのボタンをタップすると YouTube の音が出ます（本番ではこの時、アラーム音で起こします）。'
+      : (isIOS ? 'iPhone は自動では YouTube の音を出せないため、アラーム音で起こしています。' : 'ブラウザが音つきの自動再生を止めたため、アラーム音で起こしています。') + 'オレンジのボタンをタップすると、YouTube の音に切り替わります。', 'warn');
+    if (awake) chimeAfterWait(a.volume, n => `⏰ アラームの時刻です。オレンジのボタンで YouTube の音が出ます（${n} 秒後にアラーム音が鳴ります）`, () => current === c && c.mutedAuto && !c.userTapped, blockedMsg);
+    else startChime(a.volume);   // テスト再生では鳴らさない
+    // プレーヤーの中のボタンで音を出した場合も、同じように切り替える
     const watch = setInterval(() => {
       if (current !== c || !c.mutedAuto) { clearInterval(watch); return; }
       let muted = true; try { muted = p.isMuted(); } catch (e) {}
       if (!muted) { clearInterval(watch); c.userTapped = true; c.mutedAuto = false; stopChime(); showTapSound(false); hideRingMsg(); }
     }, 1000);
-    setRingMsg(meta.test
-      ? '音つきの自動再生が止められました。オレンジのボタンをタップすると YouTube の音が出ます（本番ではこの時、アラーム音で起こします）。'
-      : (isIOS ? 'iPhone は自動では YouTube の音を出せないため、アラーム音で起こしています。' : 'ブラウザが音つきの自動再生を止めたため、アラーム音で起こしています。') + 'オレンジのボタンをタップすると、YouTube の音に切り替わります。', 'warn');
+    if (!awake) blockedMsg();
   };
   verifyTimer = setTimeout(check, 2500);
 }
@@ -1791,8 +1905,13 @@ document.addEventListener('visibilitychange', () => {
 
 function showRing(a, video, title) {
   $('#ring').classList.add('open');
-  $('#rClose').textContent = ringIsTest ? '閉じる' : 'OK';
-  if (title) $('#rTitle').textContent = title + (a.label ? `：${a.label}` : '');
+  const isTest = ringIsTest || testMode;
+  $('#rClose').textContent = isTest ? '閉じる' : '止める';
+  // スヌーズは本番だけ。最大 3 回（3 回目のスヌーズの後の鳴動では出さない）
+  const snzOk = !isTest && ringSnz < SNOOZE_MAX;
+  $('#rSnooze').style.display = snzOk ? '' : 'none';
+  $('#rSnooze').textContent = `💤 スヌーズ（${snoozeMinutes()}分）`;
+  if (title) $('#rTitle').textContent = title + (a.label ? `：${a.label}` : '') + (!isTest && ringSnz ? `（スヌーズ ${ringSnz}/${SNOOZE_MAX} 回目${ringSnz >= SNOOZE_MAX ? '・スヌーズはここまでです' : ''}）` : '');
   $('#rName').textContent = video ? `${video.isLive ? '🔴 配信中 ' : ''}${video.title}` : (a.channelTitle || '');
   $('#rOpenYT').href = video ? watchUrl(video.id) : (a.channelId ? `https://www.youtube.com/channel/${a.channelId}/streams` : '#');
   $('#rVolBox').style.display = isIOS ? 'none' : '';
@@ -1800,11 +1919,70 @@ function showRing(a, video, title) {
 function setRingMsg(msg, kind) { const m = $('#rMsg'); m.style.display = ''; m.textContent = msg; m.className = 'rmsg note' + (kind === 'warn' ? ' warn' : ''); }
 function hideRingMsg() { $('#rMsg').style.display = 'none'; }
 function closeRing() {
-  if ($('#ring').classList.contains('open') && current) track('ring_close', { ch: current.alarm?.channelId, vid: current.videoId, sec: Math.round((Date.now() - current.shownAt) / 1000), played: !!current.reported, test: !!current.test || testMode, play: current.alarm?.play || 'live', live: !!current.isLive });
+  if ($('#ring').classList.contains('open') && current) track('ring_close', { ch: current.alarm?.channelId, vid: current.videoId, sec: Math.round((Date.now() - current.shownAt) / 1000), played: !!current.reported, test: !!current.test || testMode, play: current.alarm?.play || 'live', live: !!current.isLive, snz: current.snz || undefined });
   $('#ring').classList.remove('open'); stopChime(); pending = null; clearTimeout(verifyTimer); ringSeq++; showTapSound(false);
+  if (!silentWanted() && !chimeViaSilent) silentEl.pause();   // スヌーズの再鳴動のために流していた無音のループを止める
   setTimeout(syncAudioMode, 0);
   try { player && player.stopVideo(); } catch (e) {}
-  current = null;
+  current = null; ringAlarm = null; ringSnz = 0;
+}
+
+/* =========================================================
+ * スヌーズ
+ *  - 押すと YouTube を「止めずに一時停止」し、暗い時計の画面へ。時刻になったら同じプレーヤーで続きから流す
+ *  - 最大 3 回。state.snooze は保存するので、再読み込みしても時刻の 10 分以内に開けば鳴る
+ * ========================================================= */
+const SNOOZE_MAX = 3;
+/* 長さ（分）。テスト環境だけ 1 分も使える（実時間の発火テスト用） */
+function snoozeMinutes() { const m = state.settings.snoozeMin; return IS_TEST && m === 1 ? 1 : normSnz(m); }
+function snoozeSamePlayer(vid) { try { return !!vid && !!player && typeof player.getVideoData === 'function' && player.getVideoData().video_id === vid; } catch (e) { return false; } }
+function snoozeRing() {   // タップの中で呼ぶ
+  const a = ringAlarm;
+  if (!a || ringIsTest || testMode || !$('#ring').classList.contains('open')) return;
+  const n = ringSnz + 1; if (n > SNOOZE_MAX) return;
+  const c = current && current.alarm === a ? current : null;
+  const min = snoozeMinutes(), now = Date.now();
+  track('snooze_tap', { ch: a.channelId, vid: c?.videoId, n, min, sec: c ? Math.round((now - c.shownAt) / 1000) : undefined, sound: !!(c && c.reported && (!c.mutedAuto || c.userTapped)), chime: chimeOn });
+  state.snooze = { id: a.id, at: now + min * 60 * 1000, n, vid: c?.videoId || '', vt: c?.title || '', live: !!c?.isLive, first: ringFirst || now };
+  save();
+  stopChime(); clearTimeout(verifyTimer); clearAwakeWait(); pending = null; ringSeq++;   // 待っている処理が画面を開き直さないように
+  try { player && player.pauseVideo(); } catch (e) {}   // stopVideo・loadVideoById はしない（同じプレーヤーで続きを流す）
+  $('#ring').classList.remove('open'); showTapSound(false); hideRingMsg();
+  current = null; ringAlarm = null; ringSnz = 0; playing = false;
+  unlockAudio();
+  if (state.settings.chime) { if (silentEl.src !== SILENT_URL) silentEl.src = SILENT_URL; silentEl.play().catch(() => {}); }   // 再鳴動のアラーム音を確実に鳴らすため、音声を途切れさせない
+  syncAudioMode();
+  if (!standbyOn) startStandby();   // タップの中なので画面の点灯維持も取れる
+  renderSnooze();
+}
+function cancelSnooze(reason, keepAudio) {
+  const s = state.snooze; if (!s) return;
+  track('snooze_cancel', { reason, n: s.n, ch: (state.alarms.find(x => x.id === s.id) || {}).channelId });
+  state.snooze = null; save();
+  if (!keepAudio && !silentWanted() && !chimeViaSilent && !$('#ring').classList.contains('open')) silentEl.pause();
+  syncAudioMode();
+  renderSnooze();
+}
+function fireSnooze() {
+  const s = state.snooze;
+  const a = state.alarms.find(x => x.id === s.id);
+  if (!a || !a.enabled || !a.channelId) { cancelSnooze('gone'); return; }
+  if ($('#ring').classList.contains('open')) {
+    if (priming) endPrime(false);
+    else if (ringIsTest || testMode) { testMode = false; closeRing(); ringIsTest = false; }   // テスト再生より起こすほうを優先
+    else { cancelSnooze('ring_open', true); return; }   // 別のアラームが鳴っている（もう起こしている）
+  }
+  state.snooze = null; save();   // 先に消す（二重に鳴らさない）
+  renderSnooze();
+  fire(a, false, s);
+}
+/* スヌーズ中の表示（暗い時計の画面・アラーム一覧の上の帯） */
+function renderSnooze() {
+  const s = state.snooze, t = s ? new Date(s.at) : null, hm = t ? `${pad(t.getHours())}:${pad(t.getMinutes())}` : '';
+  $('#snzBar').style.display = s ? '' : 'none';
+  $('#snzBarTime').textContent = hm;
+  $('#sbSnzCancel').style.display = s ? '' : 'none';
+  if (standbyOn) updateStandby();
 }
 
 /* =========================================================
@@ -1828,9 +2006,16 @@ function tick(force) {
       const diff = now - o, k = a.id + '@' + o.getTime();
       if (diff >= -PREFETCH && diff >= -PREFETCH_AT && diff < 0 && !prefetched.has(k)) { prefetched.add(k); resolveVideo(a).catch(() => {}); }
       if (diff >= 0 && diff < GRACE && o.getTime() > (a.savedAt || 0) && state.lastFired[a.id] !== o.getTime()) {
-        state.lastFired[a.id] = o.getTime(); save(); fire(a);
+        state.lastFired[a.id] = o.getTime();
+        cancelSnooze('other_alarm', true);   // スヌーズ中に別のアラームの時刻が来た：そちらを鳴らし、スヌーズは取り消す（二重に鳴らさない）
+        save(); fire(a);
       }
     }
+  }
+  // スヌーズの再鳴動（時刻から 10 分以内。それより後に開いた時は鳴らさずに捨てる）
+  if (state.snooze && t >= state.snooze.at) {
+    if (t - state.snooze.at < GRACE) fireSnooze();
+    else { const s = state.snooze; track('snooze_missed', { n: s.n, late: t - s.at, ch: (state.alarms.find(x => x.id === s.id) || {}).channelId }); state.snooze = null; save(); renderSnooze(); }
   }
   if (testAlarm && now >= testAlarm.at) { const a = testAlarm.alarm; testAlarm = null; fire(a, true); }
 }
@@ -1876,20 +2061,22 @@ function stopStandby() {
   if (standbyOn) track('standby_end', { min: Math.round((Date.now() - standbyAt) / 60000) });
   standbyOn = false; $('#standby').classList.remove('open', 'show'); $('#app').classList.remove('fadeout');
   syncAudioMode();
-  silentEl.pause();
+  if (!silentWanted() && !chimeViaSilent) silentEl.pause();   // スヌーズ中（アラーム音オン）は無音のループを続ける
   if (!(isMobile && hasActiveAlarm())) { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
 }
 function updateStandby() {
   if (!standbyOn) return;
-  const nx = nextOverall();
-  $('#sbNext').textContent = nx ? `次: ${fmtDate(nx.at)}　${nx.alarm.channelTitle || ''}` : 'アラームなし';
+  const nx = nextOverall(), sz = state.snooze;
+  if (sz) { const t = new Date(sz.at); $('#sbNext').textContent = `💤 スヌーズ：${pad(t.getHours())}:${pad(t.getMinutes())} にもう一度鳴ります（${sz.n}/${SNOOZE_MAX} 回目）`; }
+  else $('#sbNext').textContent = nx ? `次: ${fmtDate(nx.at)}　${nx.alarm.channelTitle || ''}` : 'アラームなし';
+  $('#sbSnzCancel').style.display = sz ? '' : 'none';
   const lines = [];
   lines.push(`画面の点灯維持：<b>${wakeLock ? 'ON' : ('wakeLock' in navigator ? 'OFF（画面をタップで再取得）' : '非対応（自動ロックを「なし」に）')}</b>`);
   if (state.settings.lockMode) lines.push(`ロック中のアラーム音：<b>${!silentEl.paused ? '準備OK' : '止まっています（画面をタップで再開）'}</b>`);
   if (testAlarm) lines.push(`テスト：${pad(testAlarm.at.getHours())}:${pad(testAlarm.at.getMinutes())} に鳴ります`);
-  if (isMobile) lines.push(`朝の音の準備：<b>${primedAt ? '済み（YouTube の音が自動で出やすい状態）' : 'まだ（下のボタンで準備できます）'}</b>`);
+  if (isMobile && !sz) lines.push(`朝の音の準備：<b>${primedAt ? '済み（YouTube の音が自動で出やすい状態）' : 'まだ（下のボタンで準備できます）'}</b>`);
   $('#sbStatus').innerHTML = lines.join('<br>');
-  $('#sbPrime').style.display = isMobile && !primedAt && !priming ? '' : 'none';
+  $('#sbPrime').style.display = isMobile && !primedAt && !priming && !sz ? '' : 'none';   // スヌーズ中は「朝の音を準備する」を出さない
 }
 function updateClock(now) {
   if (!standbyOn) return;
@@ -1974,6 +2161,7 @@ function render() {
   $('#btnStandby').classList.toggle('night', night);
   $('#nightMsg').classList.toggle('on', night && isIOS);
   $('#sleepBtnLabel').innerHTML = isMobile ? '画面を暗くする' : '🌙画面<span class="t1s">(本ウィンドウのみ)</span>を暗くする';
+  renderSnooze();
   updateStandby();
   renderA2Card();
 }
@@ -2304,7 +2492,7 @@ async function checkChannel(force) {
   const inType = inputType(val);
   chBusy = true; updateSaveBtn();
   track('channel_check', { type: inType });
-  renderChResult('<div class="hint"><span class="spin"></span>チャンネルを確認しています…</div>');
+  renderChResult(inType === 'name' ? `<div class="hint"><span class="spin"></span>⏳ 「${esc(normalizeInput(val))}」を検索しています…</div>` : '<div class="hint"><span class="spin"></span>チャンネルを確認しています…</div>');
   try {
     const r = await resolveChannel(val).finally(() => { if (seq === chSeq) { chBusy = false; updateSaveBtn(); } });
     if (seq !== chSeq) return false;
@@ -2349,7 +2537,12 @@ $('#fChannel').addEventListener('input', () => {
   if (!v) { renderChResult(''); return; }
   // リンクや@ハンドルは入力が止まったら自動で確認（チャンネル名検索はEnter/保存時）
   if (looksLikeChannel(v)) chTimer = setTimeout(() => checkChannel(), 700);
-  else renderChResult('<div class="hint">チャンネル名で探す場合は Enter（改行）を押してください</div>');
+  else renderChResult('<div class="hint chsearch"><span>キーボードの「検索」を押すと探します</span><button type="button" class="btn sm" data-chsearch>🔍 検索</button></div>');
+});
+/* 「🔍 検索」ボタン（名前検索は1回 100 単位を使うので、自動では検索しない。確認中は押せない） */
+$('#mEdit').addEventListener('click', e => {
+  const b = e.target.closest('[data-chsearch]'); if (!b || chBusy) return;
+  b.disabled = true; clearTimeout(chTimer); checkChannel(true);
 });
 $('#fChannel').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(chTimer); checkChannel(true); } });
 $('#fChannel').addEventListener('paste-done', () => { clearTimeout(chTimer); checkChannel(true); });
@@ -2416,6 +2609,7 @@ $('#btnSave').addEventListener('click', async () => {
   if (setDef) { state.settings.defaultVolume = a.volume; track('defvol_set', { vol: a.volume, from: 'editor' }); }
   const i = state.alarms.findIndex(x => x.id === a.id);
   if (i >= 0) state.alarms[i] = a; else state.alarms.push(a);
+  if (state.snooze && state.snooze.id === a.id) cancelSnooze('edit');   // スヌーズ中のアラームを編集した
   editSaved = true;
   const firstTime = a.mode === 'custom' ? (a.days.find(Boolean) || a.time) : a.time;
   track('alarm_save', { isNew: editIsNew, ch: a.channelId, title: a.channelTitle, mode: a.mode, hour: +firstTime.split(':')[0], days: a.mode === 'custom' ? a.days.filter(Boolean).length : undefined, vol: a.volume, skipHol: a.skipHolidays, preferLive: a.preferLive, play: a.play, fallback: a.play === 'live' && !!a.lastVideo?.fallback, vid: a.play === 'fixed' ? a.fixedVideoId : undefined, alarms: state.alarms.length });
@@ -2432,6 +2626,7 @@ $('#btnDelete').addEventListener('click', () => {
   if (!editing || !confirm('このアラームを削除しますか？')) return;
   track('alarm_delete', { ch: editing.channelId });
   editSaved = true;
+  if (state.snooze && state.snooze.id === editing.id) cancelSnooze('delete');
   state.alarms = state.alarms.filter(x => x.id !== editing.id); save(); closeModal('mEdit'); render(); toast('削除しました');
 });
 $('#alarmList').addEventListener('click', e => {
@@ -2452,7 +2647,9 @@ $('#alarmList').addEventListener('click', e => {
 $('#alarmList').addEventListener('change', e => {
   const id = e.target.dataset.toggle; if (!id) return;
   const a = state.alarms.find(x => x.id === id); if (!a) return;
-  a.enabled = e.target.checked; a.savedAt = Date.now(); save(); render();
+  a.enabled = e.target.checked; a.savedAt = Date.now();
+  if (state.snooze && state.snooze.id === a.id) cancelSnooze('toggle');
+  save(); render();
   track('alarm_toggle', { on: a.enabled, ch: a.channelId });
   toast(a.enabled ? 'オンにしました' : 'オフにしました', 1500);
 });
@@ -2469,6 +2666,7 @@ function openSettings() {
   $('#siteUrlLine').innerHTML = SITE_PATTERN ? copyLine(SITE_PATTERN) : '';
   $('#sOpenMode').value = state.settings.openMode; $('#sLockMode').checked = state.settings.lockMode; $('#sChime').checked = state.settings.chime;
   $('#sDefVol').value = defVol(); $('#sDefVolLabel').textContent = defVol();
+  $('#sSnoozeMin').value = String(normSnz(state.settings.snoozeMin));
   $('#sDefVolNote').textContent = isIOS ? ' iPhone では、この音量はアラーム音に使われます（YouTube の音量は本体の音量ボタンで調整します）。' : '';
   $('#boxOpenMode').style.display = isMobile ? 'none' : '';
   $('#boxLockMode').style.display = isIOS ? '' : 'none'; syncLockOpt();
@@ -2488,7 +2686,9 @@ $('#btnSaveSettings').addEventListener('click', () => {
   const dv = normVol(+$('#sDefVol').value);
   if (dv !== defVol()) track('defvol_set', { vol: dv, from: 'settings' });
   state.settings.defaultVolume = dv;
-  track('settings_save', { openMode: state.settings.openMode, lock: state.settings.lockMode, chime: state.settings.chime, stats: $('#sStats').checked });
+  const sm = Number($('#sSnoozeMin').value);
+  if ([5, 10, 15].includes(sm)) state.settings.snoozeMin = sm;   // テスト用の 1 分（IS_TEST）は、ここでは変えない
+  track('settings_save', { openMode: state.settings.openMode, lock: state.settings.lockMode, chime: state.settings.chime, stats: $('#sStats').checked, snz: snoozeMinutes() });
   if (PUBLIC && state.settings.stats !== false && !$('#sStats').checked) { track('stats_off'); flushStats(true); }
   state.settings.stats = $('#sStats').checked;
   save(); closeModal('mSettings'); render(); toast('保存しました');
@@ -2546,6 +2746,8 @@ $('#importFile').addEventListener('change', async e => {
     if (['auto', 'embed', 'newtab'].includes(s0.openMode)) state.settings.openMode = s0.openMode;
     ['lockMode', 'chime'].forEach(k => { if (typeof s0[k] === 'boolean') state.settings[k] = s0[k]; });
     if (typeof s0.defaultVolume === 'number') state.settings.defaultVolume = normVol(s0.defaultVolume);
+    if (s0.snoozeMin !== undefined) state.settings.snoozeMin = normSnz(s0.snoozeMin);
+    cancelSnooze('import');
     save(); render(); toast(`復元しました（アラーム${alarms.length}件）`); track('import', { alarms: alarms.length });
   } catch (err) { toast('このファイルは読み込めませんでした（このアプリのバックアップを選んでください）', 4500); }
   e.target.value = '';
@@ -2557,6 +2759,7 @@ $('#importFile').addEventListener('change', async e => {
 const hasActiveAlarm = () => state.alarms.some(a => a.enabled && a.channelId);
 function keepAwakeIfNeeded() { if (isMobile && hasActiveAlarm() && !wakeLock && document.visibilityState === 'visible') requestWake(); }
 ['pointerdown', 'touchend', 'keydown'].forEach(t => document.addEventListener(t, () => {
+  lastTapAt = Date.now();   // 起きている人には、アラーム音を少し待つため
   unlockAudio(); keepAwakeIfNeeded();
   if (!ENV && hasActiveAlarm()) ensurePlayer().then(cueNext).catch(() => {});   // YouTube プレーヤーと次の動画を前もって用意しておく
 }, { capture: true, passive: true }));
@@ -2570,7 +2773,9 @@ $('#btnStandby').addEventListener('click', () => {
   startStandby();                        // タップ中に開始（音声・画面点灯維持の許可のため）
 });
 
-$('#sbExit').addEventListener('click', stopStandby);
+$('#sbExit').addEventListener('click', stopStandby);   // 終了してもスヌーズは残す（アプリを開いていれば鳴る。一覧の上の帯で取り消せる）
+$('#sbSnzCancel').addEventListener('click', () => { cancelSnooze('user'); toast('スヌーズをやめました', 2000); });
+$('#snzBarCancel').addEventListener('click', () => { cancelSnooze('user'); toast('スヌーズを取り消しました', 2000); });
 $('#sbPrime').addEventListener('click', () => primeFromButton());
 $('#standby').addEventListener('click', e => {
   if (e.target.closest('button')) return;
@@ -2586,9 +2791,11 @@ $('#rClose').addEventListener('click', () => {
   const wasTest = ringIsTest || testMode;
   testMode = false; closeRing(); ringIsTest = false;
   if (wasTest) { stopStandby(); return; }               // テスト再生 → アラーム一覧に戻る
+  cancelSnooze('stop');                                 // 「止める」＝このアラームは終わり
   if (!standbyOn && hasActiveAlarm()) startStandby();   // 本番のアラーム → 暗い時計の画面へ
 });
 $('#rStopChime').addEventListener('click', stopChime);
+$('#rSnooze').addEventListener('click', snoozeRing);
 $('#primeSkip').addEventListener('click', () => endPrime(false));
 /* 「音を出す」ボタン：タップの中で音を出す指示を送る（タップがあれば iPhone でも音を出せる） */
 $('#tapSound').addEventListener('click', () => {

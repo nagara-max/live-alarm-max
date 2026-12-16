@@ -269,7 +269,7 @@ async function testAppBoot(browser, base) {
       .some(el => el.querySelector('#lnkTip, #lnkGoods, #boxSupport, a[href*="goods.html"]')));
     ok(mixed === false, u + ' の #ring・#standby の中に応援・グッズの要素がない');
     const ver = await page.evaluate(() => { const m = document.documentElement.innerHTML.match(/const APP_VERSION = '([\d.]+)'/); return m && m[1]; });
-    ok(ver === '1.14.5', u + ' の APP_VERSION が 1.14.5', ver);
+    ok(ver === '1.15.0', u + ' の APP_VERSION が 1.15.0', ver);
     await ctx.close();
   }
 }
@@ -641,7 +641,7 @@ async function testActivation(browser, base) {
         document.querySelector('#ring').classList.remove('open'); document.querySelector('#' + id).classList.remove('open');
         return r;
       }, id);
-      ok(top === 'rClose', '#' + id + ' を開いたままでも、鳴る画面の「OK」が一番前', top);
+      ok(top === 'rClose', '#' + id + ' を開いたままでも、鳴る画面の「止める」が一番前', top);
     }
     ok(errors.length === 0, '重なりの確認で pageerror 0 件', errors);
     await ctx.close();
@@ -670,16 +670,378 @@ async function testActivation(browser, base) {
     await page.waitForFunction(() => /テストのライブ配信/.test(document.querySelector('#rName').textContent), null, { timeout: 5000 }).catch(() => {});
     ok((await page.textContent('#rName')).includes('テストのライブ配信'), '  テスト用サーバーの返事のライブ配信を流す', await page.textContent('#rName'));
     const top = await page.evaluate(() => { const r = [], pts = [[0.5, 0.15], [0.5, 0.5]]; for (const [x, y] of pts) { const el = document.elementFromPoint(innerWidth * x, innerHeight * y); r.push(!!(el && el.closest('#ring'))); } const b = document.querySelector('#rClose').getBoundingClientRect(); const c = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); r.push(c && c.id); return r; });
-    ok(top[0] && top[1] && top[2] === 'rClose', '  #mGuide を開いたままでも、鳴る画面が一番前（中央・上・「OK」ボタン）', top);
+    ok(top[0] && top[1] && top[2] === 'rClose', '  #mGuide を開いたままでも、鳴る画面が一番前（中央・上・「止める」ボタン）', top);
     ok(await isOpen(page, '#mGuide'), '  #mGuide は閉じられていない（鳴る処理は変えていない）');
     await flush(page);
     ok(ev.some(x => x.n === 'alarm_fire' && x.p.ch === CH), '  統計 alarm_fire を送る');
     await page.click('#rClose');
     await page.waitForTimeout(200);
-    ok(!(await isOpen(page, '#ring')), '  「OK」で鳴る画面を閉じられる');
+    ok(!(await isOpen(page, '#ring')), '  「止める」で鳴る画面を閉じられる');
     ok(errors.length === 0, '本当に鳴らす確認で pageerror 0 件', errors);
     await ctx.close();
   }
+}
+
+/* ---------- 鳴る画面のスヌーズ・「止める」／起きている時のアラーム音／チャンネル検索欄（1.15.0） ----------
+ *  YouTube の公式プレーヤーは外に出られないので、iframe_api を偽物に差し替える（呼ばれた順を window.__yt に記録）
+ *  window.__ytAllowSound=false の時は「タップなしの音つき再生」を止める（iPhone と同じ） */
+const FAKE_YT = `(() => {
+  window.__yt = []; if (window.__ytAllowSound === undefined) window.__ytAllowSound = true;
+  const later = f => Promise.resolve().then(f);
+  window.YT = { PlayerState: { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 }, Player: function (id, o) {
+    const self = this, ev = o.events || {}; let st = -1, vid = '', muted = false;
+    const log = (n, a) => window.__yt.push(a === undefined ? n : n + ':' + a);
+    const set = s => { st = s; later(() => ev.onStateChange && ev.onStateChange({ data: s, target: self })); };
+    this.loadVideoById = v => { log('load', v); vid = v; st = -1; };
+    this.cueVideoById = v => { log('cue', v); vid = v; set(5); };
+    this.playVideo = () => { log('play'); if (muted || window.__ytAllowSound || st === 1) set(1); else st = -1; };
+    this.pauseVideo = () => { log('pause'); set(2); };
+    this.stopVideo = () => { log('stop'); set(5); };
+    this.mute = () => { log('mute'); muted = true; };
+    this.unMute = () => { log('unmute'); muted = false; };
+    this.isMuted = () => muted;
+    this.setVolume = v => {};
+    this.seekTo = t => log('seek', t);
+    this.getDuration = () => 3600;
+    this.getPlayerState = () => st;
+    this.getVideoData = () => ({ video_id: vid });
+    later(() => ev.onReady && ev.onReady({ target: self }));
+  } };
+  later(() => window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady());
+})();`;
+
+async function openApp(browser, base, o = {}) {
+  const cfg = Object.assign({}, BASE_CFG, { backendUrl: 'https://prod.invalid/x', testBackendUrl: 'https://be.invalid/x' });
+  const VID = 'abcdefghijk', CH = 'UCabcdefghijklmnopqrstuv';
+  const r = await newPage(browser, base, { config: cfg, device: o.device, viewport: o.viewport });
+  const ev = [], yt = [];
+  if (o.clock) await r.page.clock.install({ time: o.clock });
+  await r.page.route('https://prod.invalid/**', route => route.fulfill({ status: 200, body: '' }));
+  await r.page.route('https://www.youtube.com/iframe_api', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: FAKE_YT }));
+  await r.page.route('https://be.invalid/**', async route => {
+    const req = route.request();
+    if (req.method() === 'POST') { try { (JSON.parse(req.postData() || 'null').e || []).forEach(x => ev.push(x)); } catch (e) {} return route.fulfill({ status: 200, body: '' }); }
+    const q = new URL(req.url()).searchParams, json = b => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(b) });
+    if (q.get('a') === 'yt') {
+      const p = q.get('p'), params = JSON.parse(q.get('q') || '{}');
+      yt.push({ p, params });
+      if (p === 'search') { await new Promise(res => setTimeout(res, o.searchDelay || 0)); return json({ ok: true, data: { items: [{ snippet: { channelId: CH, channelTitle: 'テスト配信者', thumbnails: {} } }] } }); }
+      if (p === 'channels' && (params.forHandle || params.id === CH)) return json({ ok: true, data: { items: [{ id: CH, snippet: { title: 'テスト配信者', thumbnails: {} }, contentDetails: { relatedPlaylists: { uploads: 'UU' + CH.slice(2) } } }] } });
+      if (p === 'playlistItems') return json({ ok: true, data: { items: [{ contentDetails: { videoId: VID } }] } });
+      if (p === 'videos') return json({ ok: true, data: { items: [{ id: VID, snippet: { title: 'テストのライブ配信', liveBroadcastContent: 'live', thumbnails: {} }, liveStreamingDetails: { actualStartTime: '2026-11-22T00:00:00Z' } }] } });
+      return json({ ok: true, data: { items: [] } });
+    }
+    if (q.get('a') === 'top') return json({ ok: true, list: [] });
+    return json({ ok: true });
+  });
+  if (o.allowSound === false) await r.page.addInitScript(() => { window.__ytAllowSound = false; });
+  if (o.hidden) await r.page.addInitScript(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true }); Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); });
+  if (o.seed) await r.page.addInitScript(([k, s]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, s); }, ['liveAlarm.test.v1', JSON.stringify(o.seed)]);
+  await r.page.goto(base + '/', { waitUntil: 'load' });
+  await r.page.waitForTimeout(o.wait || 400);
+  return Object.assign(r, { ev, yt, VID, CH });
+}
+const SNZ_ALARM = (id, hhmm, savedAt) => ({ id, enabled: true, label: '', channelInput: '@seed', channelId: 'UCabcdefghijklmnopqrstuv', channelTitle: 'テストチャンネル', channelThumb: '',
+  mode: 'everyday', time: hhmm, days: ['', '06:30', '06:30', '06:30', '06:30', '06:30', ''], skipHolidays: false, volume: 60, preferLive: true, play: 'live', savedAt });
+const SNZ_SEEN = { introSeen: true, consentAt: 1700000000000, stats: true };
+const hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const isOpenEl = (page, sel) => page.evaluate(s => document.querySelector(s).classList.contains('open'), sel);
+const waitRing = (page, open = true, ms = 6000) => page.waitForFunction(o => document.querySelector('#ring').classList.contains('open') === o, open, { timeout: ms, polling: 100 }).catch(() => {});
+const flushEv = async page => { await page.evaluate(() => flushStats()); await page.waitForTimeout(300); };
+const ytLog = page => page.evaluate(() => (window.__yt || []).slice());
+
+async function testChSearch(browser, base) {
+  console.log('[Task10-A] チャンネル検索欄（名前で検索・検索ボタン・状態表示は入力欄のすぐ下）');
+  const { ctx, page, errors, yt } = await openApp(browser, base, { viewport: { width: 390, height: 844 }, seed: { alarms: [], settings: SNZ_SEEN }, searchDelay: 1500 });
+  await page.evaluate(() => openEditor(null));
+  await page.waitForTimeout(200);
+  ok((await attr(page, '#fChannel', 'placeholder') || '').includes('チャンネル名で検索') && await attr(page, '#fChannel', 'enterkeyhint') === 'search', '#fChannel の案内文は「チャンネル名で検索…」・enterkeyhint=search', await attr(page, '#fChannel', 'placeholder'));
+  const order = await page.evaluate(() => { const r = document.querySelector('#chResult'); return { prev: r.previousElementSibling && r.previousElementSibling.id, before: !!(r.compareDocumentPosition(document.querySelector('#chTop')) & Node.DOCUMENT_POSITION_FOLLOWING), inBox: !!r.closest('#boxCh') }; });
+  ok(order.inBox && order.prev === 'dupListCh' && order.before, '#chResult は入力欄（と複製の一覧）のすぐ後・おすすめ（#chTop）より前', order);
+  await page.fill('#fChannel', 'テストチャンネル');
+  await page.waitForTimeout(900);
+  const hint = await page.evaluate(() => ({ t: document.querySelector('#chResult').innerText, b: !!document.querySelector('#chResult [data-chsearch]') }));
+  ok(hint.t.includes('「検索」を押すと探します') && hint.b && yt.filter(x => x.p === 'search').length === 0, '名前を入れると「キーボードの『検索』を押すと探します」と「🔍 検索」ボタン（自動では検索しない）', hint);
+  await page.click('#chResult [data-chsearch]');
+  await page.waitForTimeout(250);
+  const busy = await page.evaluate(() => { const r = document.querySelector('#chResult'), i = document.querySelector('#fChannel'), t = document.querySelector('#chTop'); return { t: r.innerText, gap: Math.round(r.getBoundingClientRect().top - i.getBoundingClientRect().bottom), above: r.getBoundingClientRect().top < t.getBoundingClientRect().top, btn: !!r.querySelector('[data-chsearch]:not([disabled])') }; });
+  ok(busy.t.includes('「テストチャンネル」を検索しています'), '「🔍 検索」で「『テストチャンネル』を検索しています…」', busy.t);
+  ok(busy.gap >= 0 && busy.gap < 40 && busy.above, '  検索中の表示は入力欄のすぐ下（おすすめより上）', busy);
+  ok(!busy.btn && await page.evaluate(() => chBusy), '  検索中は検索ボタンを押せない', busy);
+  await page.waitForFunction(() => !!document.querySelector('#chResult [data-cand]'), null, { timeout: 4000 }).catch(() => {});
+  ok(await page.$('#chResult [data-cand]') !== null && yt.filter(x => x.p === 'search').length === 1, '  候補が出る（search は1回だけ）', yt.filter(x => x.p === 'search').length);
+  // Enter（キーボードの「検索」）でも探す
+  await page.fill('#fChannel', 'べつのチャンネル');
+  await page.press('#fChannel', 'Enter');
+  await page.waitForTimeout(200);
+  ok((await page.textContent('#chResult')).includes('「べつのチャンネル」を検索しています'), 'Enter（キーボードの「検索」）でも名前で検索する');
+  await page.waitForTimeout(1600);
+  // リンク・@ハンドルは今までどおり自動で確認
+  const n0 = yt.length;
+  await page.fill('#fChannel', '@testhandle');
+  await page.waitForFunction(() => editChannel && editChannel.id === 'UCabcdefghijklmnopqrstuv', null, { timeout: 4000 }).catch(() => {});
+  ok(yt.slice(n0).some(x => x.p === 'channels' && x.params.forHandle === '@testhandle'), '@ハンドルは今までどおり自動で確認（ボタン不要）');
+  ok(errors.length === 0, 'チャンネル検索欄で pageerror 0 件', errors);
+  await ctx.close();
+}
+
+async function testSnooze(browser, base) {
+  console.log('[Task10-B] 鳴る画面の「止める」・スヌーズ');
+  const d0 = new Date(), start = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 8, 0, 50), at = new Date(start.getTime() + 10 * 1000);
+  const A = SNZ_ALARM('asnz1', hm(at), start.getTime() - 1000);
+  // 本番の鳴動 → スヌーズ ×3 → 止める
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', clock: start, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.clock.fastForward(15000); await waitRing(page);
+    ok(await isOpenEl(page, '#ring'), 'アラームの時刻に #ring が開く');
+    await page.waitForFunction(() => (window.__yt || []).includes('play'), null, { timeout: 5000 }).catch(() => {});
+    const ui = await page.evaluate(() => { const s = document.querySelector('#rSnooze'), c = document.querySelector('#rClose'), b = el => el.getBoundingClientRect(); return { sv: getComputedStyle(s).display !== 'none', st: s.textContent, ct: c.textContent, sh: b(s).height, ch: b(c).height, sw: b(s).width, cw: b(c).width, cp: c.classList.contains('primary'), stop: document.querySelector('#rStopChime').textContent, tap: document.querySelector('#tapSound').textContent }; });
+    ok(ui.sv && ui.st === '💤 スヌーズ（5分）' && ui.ct === '止める', '本番の鳴動：大きい「💤 スヌーズ（5分）」と「止める」', ui);
+    ok(ui.sh >= 60 && ui.sh > ui.ch && ui.sw > ui.cw && !ui.cp, '  スヌーズが大きい（高さ 60px 以上）・「止める」は普通の大きさ（オレンジではない）', ui);
+    ok(ui.stop === 'アラーム音だけ消す' && ui.tap.includes('YouTube の音を出す'), '  「アラーム音だけ消す」・オレンジの「音を出す」ボタンの文言は今まで通り', ui);
+    for (let n = 1; n <= 3; n++) {
+      const y0 = (await ytLog(page)).length, t0 = await page.evaluate(() => Date.now());
+      await page.click('#rSnooze');
+      await page.waitForTimeout(300);
+      const s = await page.evaluate(() => ({ snz: state.snooze, ring: document.querySelector('#ring').classList.contains('open'), sb: document.querySelector('#standby').classList.contains('open'), nx: document.querySelector('#sbNext').textContent, cancel: getComputedStyle(document.querySelector('#sbSnzCancel')).display !== 'none', prime: getComputedStyle(document.querySelector('#sbPrime')).display, saved: JSON.parse(localStorage.getItem('liveAlarm.test.v1')).snooze }));
+      const y1 = (await ytLog(page)).slice(y0);
+      ok(!s.ring && s.sb && s.snz && s.snz.n === n && Math.abs(s.snz.at - (t0 + 5 * 60000)) < 3000 && s.snz.vid === 'abcdefghijk' && s.saved && s.saved.n === n, `スヌーズ ${n} 回目：#ring を閉じて暗い時計の画面へ・5分後・保存される`, s);
+      ok(s.nx.includes('スヌーズ') && s.nx.includes(`${n}/3 回目`) && s.cancel && s.prime === 'none', '  暗い画面に「💤 スヌーズ：…（' + n + '/3 回目）」と「スヌーズをやめる」（「朝の音を準備する」は出さない）', s.nx);
+      ok(y1.includes('pause') && !y1.includes('stop') && !y1.some(x => /^load:/.test(x)), '  YouTube は一時停止だけ（stopVideo・loadVideoById しない）', y1);
+      // スヌーズ中に暗い画面をタップしても、動画を読み込み直さない（cueNext・primeForMorning のガード）
+      await page.click('#sbClock'); await page.waitForTimeout(300);
+      await page.clock.fastForward(4 * 60000); await page.waitForTimeout(200);
+      await page.click('#sbClock'); await page.waitForTimeout(300);   // 再鳴動の1分前（「起きている」扱いでもスヌーズは待たない）
+      const y2 = (await ytLog(page)).slice(y0);
+      ok(!y2.some(x => /^(cue|load):/.test(x)) && await page.evaluate(() => !priming && !document.querySelector('#ring').classList.contains('open')), '  スヌーズ中に画面をタップしても動画の差し替え・朝の準備はしない', y2);
+      const y3 = (await ytLog(page)).length;
+      await page.clock.fastForward(61000); await waitRing(page);
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => ({ ring: document.querySelector('#ring').classList.contains('open'), title: document.querySelector('#rTitle').textContent, snzBtn: getComputedStyle(document.querySelector('#rSnooze')).display !== 'none', snz: state.snooze, cur: current && { snz: current.snz, ever: !!current.everPlayed, vid: current.videoId } }));
+      const y4 = (await ytLog(page)).slice(y3);
+      ok(r.ring && r.title.includes(`スヌーズ ${n}/3 回目`) && !r.snz && r.cur && r.cur.snz === n && r.cur.vid === 'abcdefghijk', `  5分後にもう一度鳴る（${n}/3 回目）`, r);
+      ok(y4.includes('play') && !y4.some(x => /^load:/.test(x)) && y4.some(x => /^seek:/.test(x)), '  同じプレーヤーで続きから再生（読み込み直さない・ライブは最新の位置へ）', y4);
+      ok(r.snzBtn === (n < 3), n < 3 ? '  スヌーズボタンはまだ出る' : '  3回スヌーズした後の鳴動ではスヌーズボタンを出さない（「止める」だけ）', r);
+      if (n === 3) ok(r.title.includes('スヌーズはここまでです'), '  「スヌーズはここまでです」', r.title);
+    }
+    await flushEv(page);
+    const taps = ev.filter(x => x.n === 'snooze_tap'), fires = ev.filter(x => x.n === 'snooze_fire');
+    ok(taps.length === 3 && taps.map(x => x.p.n).join() === '1,2,3' && taps[0].p.min === 5 && taps[0].p.vid === 'abcdefghijk', '統計 snooze_tap { n, min, vid } ×3', taps.map(x => x.p));
+    ok(fires.length === 3 && fires.every(x => x.p.same === true) && fires.map(x => x.p.n).join() === '1,2,3', '統計 snooze_fire { n, same:true } ×3', fires.map(x => x.p));
+    ok(ev.filter(x => x.n === 'play_start').some(x => x.p.snz === 1), '  再鳴動の play_start に snz');
+    await page.click('#rClose'); await page.waitForTimeout(300);
+    const end = await page.evaluate(() => ({ ring: document.querySelector('#ring').classList.contains('open'), sb: document.querySelector('#standby').classList.contains('open'), snz: state.snooze }));
+    ok(!end.ring && end.sb && !end.snz, '「止める」で閉じて暗い時計の画面へ（スヌーズなし）', end);
+    await flushEv(page);
+    ok(ev.some(x => x.n === 'ring_close' && x.p.snz === 3), '  統計 ring_close { snz }');
+    ok(errors.length === 0, 'スヌーズ ×3 で pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 音が止められた再鳴動：すぐアラーム音（20秒待たない）
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', clock: start, allowSound: false, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.clock.fastForward(15000); await waitRing(page);
+    await page.waitForFunction(() => chimeOn, null, { timeout: 6000 }).catch(() => {});
+    await page.click('#rSnooze'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !chimeOn && !!state.snooze), 'スヌーズでアラーム音が止まる');
+    await page.clock.fastForward(4 * 60000 + 30000); await page.click('#sbClock'); await page.waitForTimeout(200);
+    await page.clock.fastForward(31000); await waitRing(page);
+    await page.waitForFunction(() => chimeOn, null, { timeout: 6000 }).catch(() => {});
+    ok(await page.evaluate(() => chimeOn && getComputedStyle(document.querySelector('#tapSound')).display !== 'none'), '音が止められた再鳴動では、すぐアラーム音＋オレンジのボタン（直前に触っていても 20 秒待たない）');
+    await flushEv(page);
+    const pb = ev.filter(x => x.n === 'play_blocked');
+    ok(pb.length === 2 && pb[1].p.snz === 1 && !pb[1].p.awake, '  統計 play_blocked { snz:1 }（awake なし）', pb.map(x => x.p));
+    ok(errors.length === 0, '音が止められた再鳴動で pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 設定で 10 分 → 再読み込みしても残り、時刻に鳴る（新しいプレーヤー）／10分以上過ぎたら鳴らさない
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { viewport: { width: 390, height: 844 }, clock: start, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.evaluate(() => openSettings());
+    for (const m of ['15', '10']) { await page.selectOption('#sSnoozeMin', m); }
+    await page.click('#btnSaveSettings'); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => state.settings.snoozeMin === 10 && JSON.parse(localStorage.getItem('liveAlarm.test.v1')).settings.snoozeMin === 10), '⚙設定でスヌーズの長さを 10 分にできる（5／10／15）');
+    ok(JSON.stringify(await page.$$eval('#sSnoozeMin option', os => os.map(o => o.value))) === '["5","10","15"]', '  選べるのは 5／10／15 分');
+    await page.clock.fastForward(15000); await waitRing(page);
+    ok((await page.textContent('#rSnooze')) === '💤 スヌーズ（10分）', '  鳴る画面のボタンが「スヌーズ（10分）」');
+    const t0 = await page.evaluate(() => Date.now());
+    await page.click('#rSnooze'); await page.waitForTimeout(300);
+    ok(await page.evaluate(t0 => Math.abs(state.snooze.at - (t0 + 10 * 60000)) < 3000, t0), '  10 分後にスヌーズ');
+    await page.click('#sbExit'); await page.waitForTimeout(200);
+    ok(await page.isVisible('#snzBar') && (await page.textContent('#snzBarTime')).length === 5, '「終了」してもスヌーズは残り、一覧の上に「💤 スヌーズ中」の帯');
+    await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(500);
+    const kept = await page.evaluate(() => ({ snz: state.snooze, bar: !document.querySelector('#snzBar').hidden && getComputedStyle(document.querySelector('#snzBar')).display !== 'none' }));
+    ok(!!kept.snz && kept.snz.n === 1 && kept.bar, '再読み込みしても state.snooze が残る（帯も出る）', kept);
+    const left = await page.evaluate(() => state.snooze.at - Date.now());
+    await page.clock.fastForward(Math.max(0, left) + 2000); await waitRing(page);
+    await page.waitForFunction(() => (window.__yt || []).includes('play'), null, { timeout: 5000 }).catch(() => {});
+    ok(await isOpenEl(page, '#ring') && await page.evaluate(() => !state.snooze && current && current.snz === 1), '  再読み込み後も時刻に鳴る');
+    ok((await ytLog(page)).includes('load:abcdefghijk'), '  新しいプレーヤーなので動画を読み込んで再生', await ytLog(page));
+    await flushEv(page);
+    ok(ev.some(x => x.n === 'snooze_fire' && x.p.same === false && x.p.n === 1), '  統計 snooze_fire { same:false }');
+    ok(errors.length === 0, '設定・再読み込みで pageerror 0 件', errors);
+    await ctx.close();
+  }
+  {
+    const late = { id: 'asnz1', at: start.getTime() - 11 * 60000, n: 1, vid: 'abcdefghijk', vt: 'x', live: true, first: start.getTime() - 16 * 60000 };
+    const { ctx, page, errors, ev } = await openApp(browser, base, { viewport: { width: 390, height: 844 }, clock: start, seed: { alarms: [A], settings: SNZ_SEEN, snooze: late } });
+    await page.waitForTimeout(1500);
+    await flushEv(page);
+    ok(!(await isOpenEl(page, '#ring')) && await page.evaluate(() => !state.snooze) && ev.some(x => x.n === 'snooze_missed'), '時刻から 10 分以上過ぎてから開いたスヌーズは鳴らさず捨てる（snooze_missed）');
+    ok(errors.length === 0, 'snooze_missed で pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 編集・削除・オフ・別のアラームでスヌーズを取り消す
+  for (const how of ['edit', 'delete', 'toggle', 'other_alarm', 'user']) {
+    const B = SNZ_ALARM('aother', hm(new Date(at.getTime() + 2 * 60000)), start.getTime() - 1000);
+    const alarms = how === 'other_alarm' ? [A, B] : [A];
+    const { ctx, page, errors, ev } = await openApp(browser, base, { viewport: { width: 390, height: 844 }, clock: start, seed: { alarms, settings: SNZ_SEEN } });
+    page.on('dialog', d => d.accept());
+    await page.clock.fastForward(15000); await waitRing(page);
+    await page.click('#rSnooze'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !!state.snooze), how + '：スヌーズ中');
+    if (how === 'user') { await page.click('#sbSnzCancel'); }
+    else if (how === 'other_alarm') { await page.clock.fastForward(2 * 60000); await waitRing(page); }
+    else {
+      await page.click('#sbExit'); await page.waitForTimeout(200);
+      if (how === 'toggle') await page.click('[data-card="asnz1"] .sw');
+      else {
+        await page.evaluate(() => openEditor(state.alarms[0])); await page.waitForTimeout(300);
+        await page.waitForFunction(() => !document.querySelector('#btnSave').disabled, null, { timeout: 4000 }).catch(() => {});
+        await page.click(how === 'edit' ? '#btnSave' : '#btnDelete');
+      }
+    }
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(() => ({ snz: state.snooze, saved: JSON.parse(localStorage.getItem('liveAlarm.test.v1')).snooze, bar: getComputedStyle(document.querySelector('#snzBar')).display, ring: document.querySelector('#ring').classList.contains('open'), title: document.querySelector('#rName').textContent }));
+    ok(!r.snz && !r.saved && r.bar === 'none', how + '：スヌーズが取り消される（保存データも）', r);
+    if (how === 'other_alarm') ok(r.ring && await page.evaluate(() => ringAlarm && ringAlarm.id === 'aother' && ringSnz === 0), '  別のアラームが普通に鳴る');
+    await page.clock.fastForward(6 * 60000); await page.waitForTimeout(400);
+    if (how !== 'other_alarm') ok(!(await isOpenEl(page, '#ring')), '  5分たっても鳴らない');
+    await flushEv(page);
+    ok(ev.some(x => x.n === 'snooze_cancel' && x.p.reason === how), '  統計 snooze_cancel { reason:' + how + ' }', ev.filter(x => x.n === 'snooze_cancel').map(x => x.p));
+    ok(errors.length === 0, how + '：pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // テスト再生にはスヌーズなし・「閉じる」
+  {
+    const { ctx, page, errors } = await openApp(browser, base, { viewport: { width: 390, height: 844 }, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.click('[data-card="asnz1"] .ahead'); await page.waitForTimeout(150);
+    await page.click('[data-play="asnz1"]'); await waitRing(page);
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('#rSnooze')).display === 'none' && document.querySelector('#rClose').textContent === '閉じる'), 'テスト再生ではスヌーズを出さない・「閉じる」のまま');
+    ok(errors.length === 0, 'テスト再生で pageerror 0 件', errors);
+    await ctx.close();
+  }
+}
+
+async function testAwakeChime(browser, base) {
+  console.log('[Task10-C] 起きている時のアラーム音（20秒待つ・だんだん大きく）');
+  const d0 = new Date(), start = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 8, 0, 50), at = new Date(start.getTime() + 10 * 1000);
+  const A = SNZ_ALARM('aawk1', hm(at), start.getTime() - 1000);
+  const chimeInfo = page => page.evaluate(() => ({ on: chimeOn, src: chimeEl.src, loop: chimeEl.loop, ramp: chimeEl.src === chimeRampURL(60), full: chimeEl.src === chimeURL(60), via: chimeViaSilent, silentFull: silentEl.src === chimeURL(60) }));
+  // 直前に触っていた → 20 秒はオレンジのボタンだけ → タップがなければアラーム音（だんだん大きく）
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', clock: start, allowSound: false, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.click('header h1');   // 鳴る約 10 秒前に操作
+    await page.clock.fastForward(12000); await waitRing(page);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#tapSound')).display !== 'none', null, { timeout: 6000 }).catch(() => {});
+    let c = await chimeInfo(page);
+    const msg = await page.textContent('#rMsg');
+    ok(!c.on && await page.isVisible('#tapSound') && /秒後にアラーム音が鳴ります/.test(msg), '直前に操作していた：まずオレンジのボタンだけ（アラーム音はまだ）・残り秒数の案内', { c, msg });
+    await page.clock.fastForward(18500); await page.waitForTimeout(200);
+    c = await chimeInfo(page);
+    ok(!c.on && await page.evaluate(() => chimeEl.paused), '  約 19 秒たってもアラーム音は鳴らない', c);
+    await page.clock.fastForward(1500); await page.waitForTimeout(300);
+    c = await chimeInfo(page);
+    ok(c.on && (c.ramp || c.via), '  20 秒でアラーム音が鳴り始める（だんだん大きくなる音）', c);
+    ok(c.ramp && !c.loop, '  音源は 20 秒で大きくなる WAV（ループではない）', c);
+    await page.clock.fastForward(26000); await page.waitForTimeout(300);
+    c = await chimeInfo(page);
+    ok(c.on && ((c.full && c.loop) || (c.via && c.silentFull)), '  ended が来なくても 25 秒でいつもの音量のループに切り替わる', c);
+    await flushEv(page);
+    const pb = ev.find(x => x.n === 'play_blocked'), cd = ev.find(x => x.n === 'chime_delayed'), ch = ev.find(x => x.n === 'chime');
+    ok(!!pb && pb.p.awake === 1 && !!cd && !!ch && ch.p.delay === 20 && ch.p.ramp === 1, '  統計 play_blocked { awake:1 }・chime_delayed・chime { delay:20, ramp:1 }', { pb: pb && pb.p, cd: cd && cd.p, ch: ch && ch.p });
+    ok(errors.length === 0, '起きている時の 20 秒待ちで pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 待っている間にオレンジのボタン → アラーム音は鳴らない
+  {
+    const { ctx, page, errors } = await openApp(browser, base, { device: 'iPhone 13', clock: start, allowSound: false, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.click('header h1');
+    await page.clock.fastForward(12000); await waitRing(page);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#tapSound')).display !== 'none', null, { timeout: 6000 }).catch(() => {});
+    await page.clock.fastForward(8000);
+    await page.click('#tapSound'); await page.waitForTimeout(200);
+    await page.clock.fastForward(40000); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !chimeOn && chimeEl.paused && !(window.__yt || []).slice(-6).every(x => x !== 'unmute')), '待っている間にオレンジのボタンを押すと、アラーム音は鳴らない（YouTube の音に切り替え）');
+    ok(errors.length === 0, 'オレンジのボタンで pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 直前の操作なし → すぐアラーム音（だんだん大きく）→ ended でいつもの音量のループ
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', clock: start, allowSound: false, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.clock.fastForward(12000); await waitRing(page);
+    await page.waitForFunction(() => chimeOn, null, { timeout: 6000 }).catch(() => {});
+    let c = await chimeInfo(page);
+    ok(c.on && c.ramp && !c.loop, '操作していない時：止められたらすぐアラーム音（だんだん大きくなる WAV）', c);
+    const amp = await page.evaluate(async () => {
+      const b = new DataView(await (await fetch(chimeRampURL(60))).arrayBuffer()), n = (b.byteLength - 44) / 2, R = 22050;
+      const peak = (s, e) => { let m = 0; for (let i = Math.floor(s * R); i < Math.min(n, e * R); i++) m = Math.max(m, Math.abs(b.getInt16(44 + i * 2, true))); return m; };
+      const f = new DataView(await (await fetch(chimeURL(60))).arrayBuffer());
+      let full = 0; for (let i = 0; i < (f.byteLength - 44) / 2; i++) full = Math.max(full, Math.abs(f.getInt16(44 + i * 2, true)));
+      return { sec: n / R, p0: peak(0, 1.6), p5: peak(8, 9.6), p12: peak(19.2, 20.8), full };
+    });
+    ok(amp.sec > 20 && amp.sec < 22 && amp.p0 < amp.p5 && amp.p5 < amp.p12 && Math.abs(amp.p0 / amp.full - 0.25) < 0.05 && amp.p12 / amp.full > 0.97, '  音量は 25% から始まり、20 秒で設定音量まで大きくなる', amp);
+    await page.evaluate(() => chimeEl.dispatchEvent(new Event('ended')));
+    await page.waitForTimeout(200);
+    c = await chimeInfo(page);
+    ok(c.on && ((c.full && c.loop) || (c.via && c.silentFull)), '  鳴り終わったら（ended）いつもの音量のループに切り替わる', c);
+    await flushEv(page);
+    ok(!ev.find(x => x.n === 'play_blocked').p.awake && !ev.some(x => x.n === 'chime_delayed'), '  統計 play_blocked に awake なし・chime_delayed なし');
+    ok(errors.length === 0, '操作なしの鳴動で pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // 画面が見えていない時（ロック中・別タブ）→ 今までどおり、すぐ設定音量のループ
+  {
+    const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', clock: start, allowSound: false, hidden: true, seed: { alarms: [A], settings: SNZ_SEEN } });
+    await page.clock.fastForward(12000); await waitRing(page);
+    await page.waitForFunction(() => chimeOn, null, { timeout: 6000 }).catch(() => {});
+    const c = await chimeInfo(page);
+    ok(c.on && ((c.full && c.loop) || (c.via && c.silentFull)) && await page.evaluate(() => !!pending), '画面が見えていない時：今までどおり、すぐ設定音量のループ（だんだん大きくしない・見えたら再生）', c);
+    await flushEv(page);
+    const ch = ev.find(x => x.n === 'chime');
+    ok(!!ch && ch.p.hidden === true && ch.p.ramp === 0, '  統計 chime { hidden:true, ramp:0 }', ch && ch.p);
+    ok(errors.length === 0, '画面が見えていない時の鳴動で pageerror 0 件', errors);
+    await ctx.close();
+  }
+}
+
+/* 実際の時計で：次の分にアラーム → 鳴る → スヌーズ（テスト環境だけの 1 分）→ もう一度鳴る（REAL_SNOOZE=1 の時だけ。約 2〜3 分） */
+async function testRealSnooze(browser, base) {
+  console.log('[Task10-R] 実際の時計で 鳴る → スヌーズ → もう一度鳴る');
+  let at = new Date(Date.now() + 60000); at.setSeconds(0, 0);
+  if (at - Date.now() < 20000) at = new Date(at.getTime() + 60000);
+  const A = SNZ_ALARM('areal1', hm(at), Date.now() - 1000);
+  const { ctx, page, errors, ev } = await openApp(browser, base, { device: 'iPhone 13', seed: { alarms: [A], settings: Object.assign({ snoozeMin: 1 }, SNZ_SEEN) } });
+  const ms = at - Date.now();
+  console.log('       (実際の時計で ' + Math.round(ms / 1000) + ' 秒待ちます：アラーム ' + hm(at) + ')');
+  await waitRing(page, true, ms + 15000);
+  ok(await isOpenEl(page, '#ring'), '実際の時計：時刻に #ring が開く（' + hm(at) + '）');
+  await page.waitForFunction(() => (window.__yt || []).includes('play'), null, { timeout: 8000 }).catch(() => {});
+  ok((await page.textContent('#rSnooze')) === '💤 スヌーズ（1分）', '  テスト環境ではスヌーズ 1 分');
+  const t0 = Date.now();
+  await page.click('#rSnooze'); await page.waitForTimeout(300);
+  ok(!(await isOpenEl(page, '#ring')) && await page.evaluate(() => !!state.snooze), '  スヌーズで閉じる');
+  console.log('       (スヌーズ 1 分を実際の時計で待ちます)');
+  await waitRing(page, true, 90000);
+  const dt = Math.round((Date.now() - t0) / 1000);
+  ok(await isOpenEl(page, '#ring') && dt >= 59 && dt <= 75, '  実際の時計で約 60 秒後にもう一度鳴る（' + dt + ' 秒）', dt);
+  await page.waitForTimeout(800);
+  const y = await ytLog(page);
+  ok(y.filter(x => /^load:/.test(x)).length === 1 && y.lastIndexOf('play') > y.lastIndexOf('pause'), '  同じプレーヤーで続きから再生', y);
+  await flushEv(page);
+  ok(ev.some(x => x.n === 'alarm_fire') && ev.some(x => x.n === 'snooze_tap') && ev.some(x => x.n === 'snooze_fire' && x.p.same === true), '  統計 alarm_fire → snooze_tap → snooze_fire { same:true }');
+  ok(errors.length === 0, '実際の時計のスヌーズで pageerror 0 件', errors);
+  await ctx.close();
 }
 
 /* SNS：アカウントへのリンクは置かない。about.html の「SNSで紹介しています」に、紹介した投稿を3件
@@ -817,6 +1179,10 @@ function testGoodsImages() {
     await testGuides(browser, base);
     await testChLink(browser, base);
     await testActivation(browser, base);
+    await testChSearch(browser, base);
+    await testSnooze(browser, base);
+    await testAwakeChime(browser, base);
+    if (process.env.REAL_SNOOZE === '1') await testRealSnooze(browser, base);
     await testSnsFacade(browser, base);
     testSnsFiles();
     testGoodsImages();
