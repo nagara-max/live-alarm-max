@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜推しと共に目覚ましアラーム(仮)</title>
+<title>画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜YouLikeアラーム</title>
 <meta name="description" content="iPhone の画面をロックするとブラウザのアラームはどうなるのか。仕組みと、実験的な「画面ロック中も、アラーム音で起こす」設定の使い方・注意点を解説します。">
 <link rel="canonical" href="https://nagara-alarm.pages.dev/guide/screen-lock-alarm">
 <meta name="theme-color" content="#0e1116">
 <link rel="icon" type="image/png" href="../icons/icon-192.png">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="推しと共に目覚ましアラーム(仮)">
-<meta property="og:title" content="画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜推しと共に目覚ましアラーム(仮)">
+<meta property="og:site_name" content="YouLikeアラーム">
+<meta property="og:title" content="画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜YouLikeアラーム">
 <meta property="og:description" content="iPhone の画面をロックするとブラウザのアラームはどうなるのか。仕組みと、実験的な「画面ロック中も、アラーム音で起こす」設定の使い方・注意点を解説します。">
 <meta property="og:url" content="https://nagara-alarm.pages.dev/guide/screen-lock-alarm">
 <meta property="og:image" content="https://nagara-alarm.pages.dev/img/guide/screen-lock-alarm.webp">
@@ -19,7 +19,7 @@
 <meta property="og:image:height" content="675">
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜推しと共に目覚ましアラーム(仮)">
+<meta name="twitter:title" content="画面ロック中にWebのアラームは鳴る？ブラウザの仕組みと対策｜YouLikeアラーム">
 <meta name="twitter:description" content="iPhone の画面をロックするとブラウザのアラームはどうなるのか。仕組みと、実験的な「画面ロック中も、アラーム音で起こす」設定の使い方・注意点を解説します。">
 <meta name="twitter:image" content="https://nagara-alarm.pages.dev/img/guide/screen-lock-alarm.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,7 +42,7 @@
   },
   "publisher": {
     "@type": "Organization",
-    "name": "推しと共に目覚ましアラーム(仮)",
+    "name": "YouLikeアラーム",
     "logo": {
       "@type": "ImageObject",
       "url": "https://nagara-alarm.pages.dev/icons/icon-512.png"
@@ -136,7 +136,7 @@ footer p{margin:4px 0}
 
 <h2 id="why"><span class="n">1</span>なぜロックすると鳴らないの？</h2>
 <p>iPhone の「時計」アプリのアラームは、iPhone 本体（iOS）が管理しているので、画面をロックしていても、電源ボタンで画面を消していても鳴ります。</p>
-<p>一方、<a href="../">推しと共に目覚ましアラーム(仮)</a>のような Web のアラームは、Safari の中で動くページです。iPhone は電池を長持ちさせるために、<b>画面がロックされたり、ほかのアプリに切り替えたりしたページの動きを止めます</b>。ページが止まっている間は、時刻が来たことに気づけず、YouTube も再生できません。</p>
+<p>一方、<a href="../">YouLikeアラーム</a>のような Web のアラームは、Safari の中で動くページです。iPhone は電池を長持ちさせるために、<b>画面がロックされたり、ほかのアプリに切り替えたりしたページの動きを止めます</b>。ページが止まっている間は、時刻が来たことに気づけず、YouTube も再生できません。</p>
 <p>また、Web のページから iPhone 本体のアラームを予約する方法もありません。そのため、このアプリは「画面を開いたまま朝まで待機する」という使い方を基本にしています。アプリの画面にも「この画面を開いたままにしておけば鳴ります（画面ロック中・他のアプリを使用中は鳴りません）」と表示しています。</p>
 <p class="muted">※ アプリスイッチャー（画面の下から上にスワイプして止める操作）で Safari やホーム画面のアプリを終了した場合も、もちろん鳴りません。</p>
 

@@ -1,6 +1,6 @@
 {
-  "name": "推しと共に目覚ましアラーム(仮)",
-  "short_name": "推しと共に目覚ましアラーム(仮)",
+  "name": "YouLikeアラーム",
+  "short_name": "YouLikeアラーム",
   "description": "決めた時刻に、推しのYouTube（最新のライブ配信・最新の動画・決まった動画）が流れる目覚まし",
   "lang": "ja",
   "start_url": "./",
