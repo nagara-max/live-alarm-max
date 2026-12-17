@@ -779,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.0'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.1'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -1442,6 +1442,16 @@ const FEATURED_LOCAL = {
     ['UCutJqz56653xV2wwSvut_hQ', '東海オンエア'], ['UCHL12woHGeiqAqLrK-pJe7g', '日本経済新聞'],
   ],
 };
+/* 人気の候補の先頭に必ず出すチャンネル（ランキングより前）。handle があればタップ時に handle で正しいIDを引き直す */
+const PINNED_TOP = {
+  video: [{ id: 'UCKBT9RsmIdJDxoNXUIXvX6A', handle: '@sanohayatodazo', title: '佐野勇斗だぞ' }],
+};
+function pinTop(list, kind) {
+  const pins = PINNED_TOP[kind] || [];
+  if (!pins.length) return list;
+  const ids = new Set(pins.map(x => x.id));
+  return [...pins.map(x => ({ ...x, thumb: x.thumb || '', source: 'pick' })), ...list.filter(x => !ids.has(x.id))];
+}
 function fillWithFeatured(list, kind, n) {
   const have = new Set(list.map(x => x.id));
   const out = list.slice();
@@ -1463,6 +1473,7 @@ async function loadTop(n = 5, kind = 'live') {
     list = ok && Array.isArray(j.list) ? j.list.filter(x => /^UC[\w-]{22}$/.test(x.id)) : [];
   } catch (e) {}
   list = fillWithFeatured(list, kind, n);   // サーバーが古い・つながらない時もおすすめは必ず出す
+  list = pinTop(list, kind);                // 先頭に固定のおすすめを置く
   list.forEach(x => { topIndex[x.id] = x; });
   topCache[kind] = { at: ok ? Date.now() : Date.now() - 25 * 60 * 1000, list }; // 取れなかった時は5分後に再取得
   return list.slice(0, n);
@@ -2528,14 +2539,19 @@ async function loadLatestPreview() {
 function pickChannel(c) { editChannel = { ...c, latest: undefined, loading: true }; renderChResult(); loadLatestPreview(); }
 $('#mEdit').addEventListener('click', e => { if (e.target.closest('[data-reprev]') && editChannel) loadLatestPreview(); });
 /* よく選ばれているチャンネルをタップ */
-$('#mEdit').addEventListener('click', e => {
+$('#mEdit').addEventListener('click', async e => {
   const b = e.target.closest('[data-top]'); if (!b) return;
   const c = topIndex[b.dataset.top]; if (!c) return;
   track('top_pick', { ch: c.id, title: c.title, rank: +b.dataset.rank, pick: c.source === 'pick', kind: editPlay, where: b.closest('#chTop') ? 'editor' : 'suggest', pos: [...b.parentNode.children].indexOf(b) + 1 });
-  track('channel_ok', { ch: c.id, title: c.title, type: 'top' });
-  clearTimeout(chTimer); chSeq++;
-  $('#fChannel').value = 'https://www.youtube.com/channel/' + c.id; lastChecked = $('#fChannel').value;
-  pickChannel({ id: c.id, title: c.title, thumb: c.thumb || '' });
+  clearTimeout(chTimer); const seq = ++chSeq;
+  let ch = { id: c.id, title: c.title, thumb: c.thumb || '' };
+  if (c.handle && hasApi()) {   // 固定のおすすめは handle で正しいIDを引き直す（取れなければ書いてあるIDのまま）
+    try { const r = await channelBy({ forHandle: c.handle }); if (r) ch = r; } catch (err) {}
+    if (seq !== chSeq) return;  // 待っている間に別の操作があった
+  }
+  track('channel_ok', { ch: ch.id, title: ch.title, type: 'top' });
+  $('#fChannel').value = 'https://www.youtube.com/channel/' + ch.id; lastChecked = $('#fChannel').value;
+  pickChannel(ch);
 });
 async function checkChannel(force) {
   const val = $('#fChannel').value.trim();
