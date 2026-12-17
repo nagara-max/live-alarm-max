@@ -13,7 +13,7 @@ window.LIVE_ALARM_CONFIG = {
   testBackendUrl: 'https://script.google.com/macros/s/AKfycbxt33piZ0dNVfuspqFX7M1IajVD5QC9q4ce8O6YmRqhb1xBkLPgrXlpg9apcGplnaHc/exec',
 
   // プライバシーポリシーに表示する運営者名・問い合わせ先（公開する場合は必ず入力）
-  operator: 'Live目覚まし運営',
+  operator: 'YouLikeアラーム運営',
   contact: 'https://forms.gle/mi1T9Pcsp4tonDyY9',
 
   // 応援（投げ銭）ページの URL（OFUSE・Ko-fi など）。https:// で始まる時だけ、⚙設定と紹介ページの下に
