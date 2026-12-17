@@ -7,19 +7,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="推しと共に目覚ましアラーム(仮)">
+<meta name="apple-mobile-web-app-title" content="YouLikeアラーム">
 <meta name="theme-color" content="#0e1116">
 <link rel="manifest" href="manifest.webmanifest?v=1.9.6">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
-<title>推しと共に目覚ましアラーム(仮)</title>
+<title>YouLikeアラーム</title>
 <meta name="description" content="決めた時刻に、推しの YouTube（最新のライブ配信・最新の動画・決まった動画）が流れる無料の目覚まし。アプリのインストールも会員登録もいりません。">
 <link rel="canonical" href="https://nagara-alarm.pages.dev/">
 <meta name="google-site-verification" content="sm-NzWJEW8gMHg7VVb_HVBstGuua51oo7ibH4bKHb8k">
 <!-- X・LINE などに URL を貼った時のカード -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="推しと共に目覚ましアラーム(仮)">
-<meta property="og:title" content="推しと共に目覚ましアラーム(仮)｜毎朝、推しの配信で目覚めよう">
+<meta property="og:site_name" content="YouLikeアラーム">
+<meta property="og:title" content="YouLikeアラーム｜毎朝、推しの配信で目覚めよう">
 <meta property="og:description" content="決めた時刻に、推しの YouTube が流れる無料の目覚まし。インストール・会員登録なしで今夜から使えます。">
 <meta property="og:url" content="https://nagara-alarm.pages.dev/">
 <meta property="og:image" content="https://nagara-alarm.pages.dev/ogp.png">
@@ -70,7 +70,6 @@ a{color:var(--accent2)}
 header.top{display:flex;align-items:center;gap:10px;padding:8px 0 16px}
 header.top h1{margin:0;flex:1;min-width:0;font-weight:400;line-height:1.15}
 .brand{font-family:"Mochiy Pop One","Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Arial Rounded MT Bold",sans-serif}
-.brand .b1{display:block;font-size:12.5px;color:#ff9ec4;letter-spacing:.12em;margin-bottom:2px}
 .brand .b2{display:inline-block;font-size:clamp(19px,5.6vw,25px);letter-spacing:.03em;
   background:linear-gradient(90deg,#ffd166 0%,#ff8a3d 48%,#ff5fa2 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 2px 0 rgba(0,0,0,.35))}
@@ -379,6 +378,8 @@ html:not(.public) .pubonly{display:none!important}
 #firstRun p{margin:0 0 14px;color:var(--muted);font-size:14px}
 #firstRun .btn{padding:18px 12px;font-size:20px;font-weight:800;border-radius:16px}
 #firstRun .hint{margin-top:10px}
+#presetNote{display:none;margin:0 0 12px}
+#mEdit.first #presetNote{display:block}
 #app:has(#alarmList .empty) #firstRun{display:block}
 #app:has(#alarmList .empty) .hero,#app:has(#alarmList .empty) .listhead,#app:has(#alarmList .empty) #alarmList .empty{display:none}
 /* PC だけ：スマホで開く QR コード */
@@ -398,7 +399,7 @@ html:not(.public) .pubonly{display:none!important}
   <!-- 古い住所（GitHub Pages）で開いた時だけ表示 -->
   <div class="movebar" id="moveBar" style="display:none"><div style="flex:1;min-width:0"><b>🚚 新しい住所に引っ越しました</b><span class="sm2">アラームはボタン1つで引き継げます</span></div><button class="btn primary sm" id="moveBarBtn">引っ越す</button></div>
   <header class="top">
-    <h1 class="brand"><span class="b1">推しと共に</span><span class="b2">目覚ましアラーム<small>(仮)</small></span><span class="b3"><i aria-hidden="true"></i>好きな YouTube で目覚める</span></h1>
+    <h1 class="brand"><span class="b2">YouLikeアラーム</span><span class="b3"><i aria-hidden="true"></i>好きな YouTube で目覚める</span></h1>
     <button class="iconbtn helpbtn" id="btnHelp">使いかた</button>
     <button class="iconbtn" id="btnSettings" aria-label="設定">⚙</button>
   </header>
@@ -420,7 +421,7 @@ html:not(.public) .pubonly{display:none!important}
     <h2>好きな YouTube で起きよう</h2>
     <p>チャンネルと起きる時刻を選ぶだけ。<br>その時刻に、最新の配信や動画が自動で流れます。</p>
     <button class="btn primary block" id="btnFirstRun">＋ 最初のアラームを作る</button>
-    <div class="hint">人気：ウェザーニュース・日テレNEWS など（追加画面から選べます）</div>
+    <div class="hint">最初は人気の「佐野勇斗だぞ」を選んでおきます（あとで好きなチャンネルに変えられます）</div>
   </section>
 
   <div class="note" id="snzBar" style="display:none"><div class="row"><span class="spacer">💤 スヌーズ中：<b id="snzBarTime"></b> にもう一度鳴ります</span><button class="btn sm" id="snzBarCancel">取り消す</button></div></div>
@@ -453,6 +454,7 @@ html:not(.public) .pubonly{display:none!important}
 <!-- アラーム編集 -->
 <div class="modal" id="mEdit"><div class="sheet hasfoot">
   <div class="sheethead"><h2 id="editTitle">アラームを追加</h2><button class="btn link keyonly" data-guide>APIキーの取り方</button></div>
+  <div class="note" id="presetNote">まずはお試しで、人気の「佐野勇斗だぞ」の最新の動画を選んでおきました。保存したあと「▶ テスト再生」で流れるか確かめられます。チャンネルはあとで推しに変えられます。</div>
 
   <!-- APIキー（未登録・エラー時だけ表示） -->
   <div id="editKeyCard"></div>
@@ -777,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.15.1'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.0'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -1633,7 +1635,7 @@ function stopChime() {
   }
   $('#rStopChime').style.display = 'none';
   syncAudioMode();
-  setMediaMeta('推しと共に目覚ましアラーム', '待機中');
+  setMediaMeta('YouLikeアラーム', '待機中');
 }
 function setMediaMeta(title, artist) {
   if (!('mediaSession' in navigator)) return;
@@ -1892,7 +1894,7 @@ function showTapSound(on) { const b = $('#tapSound'); if (b) b.style.display = o
 function notify(a, video) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const n = new Notification('⏰ 推しと共に目覚ましアラーム', { body: video ? video.title : (a.channelTitle || ''), tag: 'live-alarm', requireInteraction: true });
+    const n = new Notification('⏰ YouLikeアラーム', { body: video ? video.title : (a.channelTitle || ''), tag: 'live-alarm', requireInteraction: true });
     n.onclick = () => { window.focus(); n.close(); };
   } catch (e) {}
 }
@@ -2072,7 +2074,7 @@ async function startStandby() {
   const didPrime = primeForMorning();   // タップの中で実行（iPhone はタップの中でしか「音を出す許可」を得られない）
   standbyOn = true;
   syncAudioMode();
-  if (state.settings.lockMode) { silentEl.src = SILENT_URL; silentEl.play().catch(() => {}); setMediaMeta('推しと共に目覚ましアラーム', '待機中'); }
+  if (state.settings.lockMode) { silentEl.src = SILENT_URL; silentEl.play().catch(() => {}); setMediaMeta('YouLikeアラーム', '待機中'); }
   $('#sbMsg').textContent = isIOS ? '自動で暗い時計の表示になります。' : '別のタブやアプリを使っていても大丈夫です。';
   $('#app').classList.add('fadeout');   // 元の画面は約0.6秒でふわっと消え、時計の画面が約1.4秒かけて現れる
   const sb = $('#standby'); sb.classList.remove('show'); sb.classList.add('open');
@@ -2259,6 +2261,7 @@ function openGuide() {
 /* =========================================================
  * アラーム編集
  * ========================================================= */
+let editPreset = false, editPresetId = '';
 let editing = null, editChannel = null, chSeq = 0, lastChecked = '', editSaved = false, editIsNew = true, editPlay = 'live', editVideo = null, vSeq = 0, vLast = '';
 /* 新しいアラームの音量の初期値（⚙設定、または追加画面のチェックで変えられる） */
 function defVol() { return normVol(state.settings.defaultVolume); }
@@ -2280,17 +2283,20 @@ function renderEditKeyCard() {
     if ($('#fChannel').value.trim() && !editChannel) checkChannel(true);
   });
 }
-function openEditor(a, asCopy) {
+function openEditor(a, asCopy, noPreset) {
   editing = a ? JSON.parse(JSON.stringify(a)) : newAlarm();
   if (asCopy) { editing.id = 'a' + Date.now().toString(36); editing.enabled = true; }
   editSaved = false; editIsNew = !a || !!asCopy;
   track('editor_open', { isNew: editIsNew, copy: !!asCopy, alarms: state.alarms.length });
-  editPlay = editing.play || 'live';
+  // 初めてのアラーム（まだ1件もない時）は、お試しのチャンネルを選んだ状態で開く
+  editPreset = !a && !asCopy && !noPreset && !state.alarms.length && hasApi(); editPresetId = '';
+  editPlay = editPreset ? FIRST_PRESET.play : (editing.play || 'live');
   editChannel = editing.play !== 'fixed' && editing.channelId ? { id: editing.channelId, title: editing.channelTitle, thumb: editing.channelThumb, latest: editing.lastVideo } : null;
   editVideo = editing.play === 'fixed' && editing.lastVideo ? editing.lastVideo : null;
   lastChecked = editChannel ? (editing.channelInput || editing.channelId) : '';
   vLast = editVideo ? (editing.fixedInput || '') : '';
-  $('#editTitle').textContent = asCopy ? 'アラームを追加（コピー）' : a ? 'アラームを編集' : 'アラームを追加';
+  $('#editTitle').textContent = asCopy ? 'アラームを追加（コピー）' : a ? 'アラームを編集' : editPreset ? 'まずは1つ作ってみよう' : 'アラームを追加';
+  $('#mEdit').classList.toggle('first', editPreset);
   $('#btnDelete').style.visibility = a && !asCopy ? 'visible' : 'hidden';
   $('#fChannel').value = editing.play !== 'fixed' ? (editing.channelInput || editing.channelId || '') : '';
   $('#fVideo').value = editing.play === 'fixed' ? (editing.fixedInput || (editing.fixedVideoId ? watchUrl(editing.fixedVideoId) : '')) : '';
@@ -2309,6 +2315,28 @@ function openEditor(a, asCopy) {
   setMode(editing.mode);
   openModal('mEdit');
   $('#mEdit .sheet').scrollTop = 0;
+  if (editPreset) applyFirstPreset();
+}
+/* お試しのチャンネル：ハンドルで探し、見つからなければチャンネルIDで探す。どちらもだめなら空のまま */
+const FIRST_PRESET = { handle: '@sanohayatodazo', id: 'UCKBT9RsmIdJDxoNXUIXvX6A', title: '佐野勇斗だぞ', play: 'video' };
+async function applyFirstPreset() {
+  const seq = ++chSeq, ed = editing;
+  let c = null;
+  try { c = await channelBy({ forHandle: FIRST_PRESET.handle }); } catch (e) {}
+  if (!c) { try { c = await channelBy({ id: FIRST_PRESET.id }); } catch (e) {} }
+  // 待っている間に自分でチャンネルを入れた・閉じた時は何もしない
+  if (seq !== chSeq || editing !== ed || !editPreset || editChannel || !$('#mEdit').classList.contains('open')) return;
+  if (!c) {
+    // 見つからない時は、いつもの空の追加画面に戻す
+    editPreset = false; $('#mEdit').classList.remove('first'); $('#editTitle').textContent = 'アラームを追加';
+    if (editPlay === FIRST_PRESET.play) setPlay('live', true);
+    track('preset_fail', { handle: FIRST_PRESET.handle });
+    return;
+  }
+  $('#fChannel').value = 'https://www.youtube.com/channel/' + c.id; lastChecked = $('#fChannel').value;
+  editPresetId = c.id;
+  track('preset_shown', { ch: c.id, title: c.title, play: editPlay });
+  pickChannel(c);
 }
 const PLAY_HINT = {
   live: '配信中のライブがあればそれを、なければ直近のライブ配信のアーカイブを流します。ライブ配信をしていないチャンネルは最新の動画を流します（配信予定の枠は流しません）。',
@@ -2638,7 +2666,7 @@ $('#btnSave').addEventListener('click', async () => {
   if (state.snooze && state.snooze.id === a.id) cancelSnooze('edit');   // スヌーズ中のアラームを編集した
   editSaved = true;
   const firstTime = a.mode === 'custom' ? (a.days.find(Boolean) || a.time) : a.time;
-  track('alarm_save', { isNew: editIsNew, ch: a.channelId, title: a.channelTitle, mode: a.mode, hour: +firstTime.split(':')[0], days: a.mode === 'custom' ? a.days.filter(Boolean).length : undefined, vol: a.volume, skipHol: a.skipHolidays, preferLive: a.preferLive, play: a.play, fallback: a.play === 'live' && !!a.lastVideo?.fallback, vid: a.play === 'fixed' ? a.fixedVideoId : undefined, alarms: state.alarms.length });
+  track('alarm_save', { isNew: editIsNew, preset: editPreset && a.channelId === editPresetId ? 1 : undefined, ch: a.channelId, title: a.channelTitle, mode: a.mode, hour: +firstTime.split(':')[0], days: a.mode === 'custom' ? a.days.filter(Boolean).length : undefined, vol: a.volume, skipHol: a.skipHolidays, preferLive: a.preferLive, play: a.play, fallback: a.play === 'live' && !!a.lastVideo?.fallback, vid: a.play === 'fixed' ? a.fixedVideoId : undefined, alarms: state.alarms.length });
   if (editIsNew) { justAdded.clear(); openCards.clear(); justAdded.add(a.id); openCards.add(a.id); fadeNewMark(a.id); }
   save(); closeModal('mEdit'); render();
   if (editIsNew) setTimeout(() => { const el = document.querySelector(`[data-card="${a.id}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
@@ -3174,7 +3202,7 @@ function openChLink() {
   if (standbyOn || $('#ring').classList.contains('open') || $('#block').classList.contains('open') || $$('.modal.open').length) return false;
   chLinkPending = false;
   track('ch_link_open', { ch: CH_LINK.id, handle: CH_LINK.handle, type: CH_LINK.type, alarms: state.alarms.length, first: firstVisit });
-  openEditor(null);
+  openEditor(null, false, true);   // 配信者のリンクのチャンネルを入れるので、お試しのチャンネルは選ばない
   const f = $('#fChannel'); f.value = CH_LINK.v;
   f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('paste-done', { bubbles: true }));   // 貼り付けた時と同じ流れで確認
   stripChParam();

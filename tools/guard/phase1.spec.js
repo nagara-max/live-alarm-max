@@ -535,7 +535,12 @@ async function testActivation(browser, base) {
     await page.click('#introNext');
     await page.waitForTimeout(200);
     ok(!(await isOpen(page, '#mIntro')) && await isOpen(page, '#mEdit'), '「アラームを作る」で追加画面（#mEdit）が開く');
-    ok(await page.textContent('#editTitle') === 'アラームを追加' && await page.inputValue('#fChannel') === '', '  新しいアラームの空の追加画面');
+    {
+      // 最初のアラームは、お試しのチャンネル（佐野勇斗だぞ・最新の動画）を選んだ状態で開く。見つからなければ空の追加画面
+      await page.waitForTimeout(300);
+      const f = await page.evaluate(() => ({ t: document.querySelector('#editTitle').textContent, v: document.querySelector('#fChannel').value, first: document.querySelector('#mEdit').classList.contains('first'), play: editPlay, ch: editChannel && editChannel.id }));
+      ok((f.t === 'まずは1つ作ってみよう' && f.first && f.play === 'video' && /\/channel\/UC/.test(f.v) && !!f.ch) || (f.t === 'アラームを追加' && !f.first && f.v === ''), '  新しいアラームの追加画面（お試しのチャンネル入り、または空）', f);
+    }
     ok(await page.evaluate(() => !!state.settings.consentAt && state.settings.introSeen === true && JSON.parse(localStorage.getItem('liveAlarm.test.v1')).settings.consentAt > 0), '  同意（consentAt）・introSeen を記録して保存');
     await flush(page);
     const iv = ev.find(x => x.n === 'intro_view'), done = ev.find(x => x.n === 'intro_done');
@@ -580,7 +585,7 @@ async function testActivation(browser, base) {
     const big = await page.evaluate(() => { const b = document.querySelector('#btnFirstRun').getBoundingClientRect(); return { w: b.width, h: b.height, top: b.top }; });
     ok(big.h >= 50 && big.w >= 250 && big.top < 844, '  ボタンは大きく、最初の画面の中にある', big);
     await page.click('#btnFirstRun'); await page.waitForTimeout(150);
-    ok(await isOpen(page, '#mEdit') && await page.textContent('#editTitle') === 'アラームを追加', '  押すと追加画面が開く');
+    ok(await isOpen(page, '#mEdit') && ['アラームを追加', 'まずは1つ作ってみよう'].includes(await page.textContent('#editTitle')), '  押すと追加画面が開く');
     await flush(page);
     ok(ev.some(x => x.n === 'first_run_add'), '  統計 first_run_add');
     ok(errors.length === 0, '0件の画面で pageerror 0 件', errors);
