@@ -779,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.2'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.3'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -1452,22 +1452,29 @@ const PINNED_TOP = {
   video: [{ id: 'UCKBT9RsmIdJDxoNXUIXvX6A', handle: '@sanohayatodazo', title: '佐野勇斗だぞ' }],
 };
 /* アイコンがない候補は YouTube から取ってくる（1回の問い合わせでまとめて。取れなければアイコンなしのまま） */
-const thumbCache = {};
-async function fillThumbs(list) {
-  if (!hasApi()) return;
+const thumbCache = {}, thumbJobs = {};
+async function fillThumbs(list) {   // 戻り値: アイコンが1つでも増えたら true
+  if (!hasApi()) return false;
+  let changed = false;
   const need = list.filter(x => !x.thumb && !thumbCache[x.id]).map(x => x.id).slice(0, 50);
   if (need.length) {
-    try {
-      const j = await withTimeout(ytGet('channels', { part: 'snippet', id: need.join(','), maxResults: 50 }), 5000);
+    let fail = '';
+    try {   // まとめて1回で
+      const j = await withTimeout(ytGet('channels', { part: 'snippet', id: need.join(',') }), 15000);
       for (const it of j.items || []) { const c = chFrom(it); if (c.thumb) thumbCache[c.id] = c.thumb; }
-    } catch (e) {}
+    } catch (e) { fail = String(e && (e.message || e.code) || e).slice(0, 120); }
+    if (fail) {   // まとめて取れない時は1件ずつ（最大6件）
+      for (const id of need.slice(0, 6)) { try { const c = await withTimeout(channelBy({ id }), 15000); if (c && c.thumb) thumbCache[c.id] = c.thumb; } catch (e) {} }
+      track('thumb_fail', { n: need.length, got: need.filter(id => thumbCache[id]).length, err: fail });
+    }
   }
   for (const x of list) {
     if (!x.thumb && !thumbCache[x.id] && x.handle) {   // 書いてあるIDで見つからない時は handle で引き直す
-      try { const c = await withTimeout(channelBy({ forHandle: x.handle }), 5000); if (c) { x.id = c.id; if (c.thumb) thumbCache[c.id] = c.thumb; } } catch (e) {}
+      try { const c = await withTimeout(channelBy({ forHandle: x.handle }), 15000); if (c) { x.id = c.id; topIndex[c.id] = x; if (c.thumb) thumbCache[c.id] = c.thumb; } } catch (e) {}
     }
-    if (!x.thumb && thumbCache[x.id]) x.thumb = thumbCache[x.id];
+    if (!x.thumb && thumbCache[x.id]) { x.thumb = thumbCache[x.id]; changed = true; }
   }
+  return changed;
 }
 function pinTop(list, kind) {
   const pins = PINNED_TOP[kind] || [];
@@ -1497,7 +1504,7 @@ async function loadTop(n = 5, kind = 'live') {
   } catch (e) {}
   list = fillWithFeatured(list, kind, n);   // サーバーが古い・つながらない時もおすすめは必ず出す
   list = pinTop(list, kind);                // 先頭に固定のおすすめを置く
-  await fillThumbs(list);
+  thumbJobs[kind] = fillThumbs(list);         // アイコンは後から（待たずに候補を出す）
   list.forEach(x => { topIndex[x.id] = x; });
   topCache[kind] = { at: ok ? Date.now() : Date.now() - 25 * 60 * 1000, list }; // 取れなかった時は5分後に再取得
   return list.slice(0, n);
@@ -1519,6 +1526,8 @@ async function renderTop() {
   const list = await loadTop(5, kind);
   if ((editPlay === 'video' ? 'video' : 'live') !== kind) return; // 読み込み中に切り替わった
   box.innerHTML = topHTML(list, TOP_TITLE[kind]);
+  const job = thumbJobs[kind];
+  if (job) job.then(changed => { if (changed && (editPlay === 'video' ? 'video' : 'live') === kind && editPlay !== 'fixed') box.innerHTML = topHTML(list, TOP_TITLE[kind]); });
   if (list.length) track('top_shown', { n: list.length, kind, where: 'editor', ids: list.map(c => c.id).join(','), src: list.map(c => c.source === 'pick' ? 'p' : 'r').join('') });
 }
 async function recommendHTML(exclude, kind, title) {
