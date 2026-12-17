@@ -51,7 +51,7 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap&text=%E6%8E%A8%E3%81%97%E3%81%A8%E5%85%B1%E3%81%AB%E7%9B%AE%E8%A6%9A%E3%81%BE%E3%81%97%E3%82%A2%E3%83%A9%E3%83%BC%E3%83%A0%28%E4%BB%AE%29%E4%BD%BF%E3%81%84%E6%96%B9%E3%81%AE%E6%B5%81%E3%82%8C">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap&text=YouLike%E3%82%A2%E3%83%A9%E3%83%BC%E3%83%A0%E5%A5%BD%E3%81%8D%E3%81%AATb%E3%81%A7%E7%9B%AE%E8%A6%9A%E3%82%81%E3%82%8B%E6%93%8D%E4%BD%9C%E3%81%AF%E3%81%93%E3%82%8C%E3%81%A0%E3%81%91%EF%BC%81%E4%BD%BF%E3%81%84%E6%96%B9%E3%81%AE%E6%B5%81">
 <style>
 :root{
   --bg:#0e1116; --panel:#171b22; --panel2:#1f242d; --line:#2b313c;
@@ -755,7 +755,7 @@ html:not(.public) .pubonly{display:none!important}
 <script>
 'use strict';
 /* =========================================================
- * Live目覚まし（個人利用版）
+ * YouLikeアラーム（旧 Live目覚まし・個人利用版）
  *  - 指定時刻に、指定チャンネルの「最新の配信（配信中 or 配信済み）」を再生
  *  - 配信予定（upcoming）は対象外
  *  - データはすべてこの端末の localStorage に保存（サーバー不要）
@@ -779,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.3'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.4'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
