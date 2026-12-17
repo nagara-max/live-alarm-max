@@ -777,7 +777,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.15.0'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.15.1'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -996,8 +996,8 @@ function flushStats(beacon) {
     if (!sent) fetch(BACKEND, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body }).catch(() => {});
   }
 }
-addEventListener('pagehide', () => flushStats(true));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStats(true); });
+addEventListener('pagehide', e => { trackCloseArmed(e); flushStats(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStats(true); else if (typeof reportMissed === 'function') reportMissed(); });
 
 const copyLine = text => `<div class="copyline"><code>${esc(text)}</code><button class="btn sm" data-copy="${esc(text)}">コピー</button></div>`;
 
@@ -2018,6 +2018,32 @@ function tick(force) {
     else { const s = state.snooze; track('snooze_missed', { n: s.n, late: t - s.at, ch: (state.alarms.find(x => x.id === s.id) || {}).channelId }); state.snooze = null; save(); renderSnooze(); }
   }
   if (testAlarm && now >= testAlarm.at) { const a = testAlarm.alarm; testAlarm = null; fire(a, true); }
+}
+/* 鳴らなかった回の記録（統計用）：時刻から 10 分を過ぎても鳴っていない回を、次に開いた時に1回だけ送る
+ *  タブを閉じていた・PC がスリープしていた・画面ロック中だった、などで鳴らなかった回を数えるため。鳴る仕組み（tick・fire）には触れない */
+function reportMissed() {
+  if (!statsOn()) return;
+  const now = new Date(), rep = state.missedRep || (state.missedRep = {});
+  let changed = false;
+  for (const a of state.alarms) {
+    if (!a.enabled || !a.channelId) continue;
+    for (const off of [-1, 0]) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
+      const o = occurrence(a, day); if (!o) continue;
+      const ot = o.getTime(), late = now - ot;
+      if (late < GRACE || ot <= (a.savedAt || 0) || state.lastFired[a.id] === ot || rep[a.id] >= ot) continue;
+      rep[a.id] = ot; changed = true;
+      track('alarm_missed', { ch: a.channelId, mode: a.mode, play: a.play || 'live', hour: o.getHours(), late_min: Math.round(late / 60000) });
+    }
+  }
+  if (changed) save();
+}
+/* アラームを設定したままページを閉じた（統計用）：タブを閉じると鳴らないため、保存した後に閉じた人がどれだけいるかを見る */
+function trackCloseArmed(e) {
+  try {
+    const nx = nextOverall(); if (!nx) return;
+    track('close_armed', { next_min: Math.round((nx.at - Date.now()) / 60000), persisted: !!(e && e.persisted), standby: standbyOn });
+  } catch (err) {}
 }
 function startTicker() {
   setInterval(tick, 1000);
@@ -3159,6 +3185,7 @@ function boot() {
   let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
   track('app_open', { first: firstVisit, env: ENV || '', alarms: state.alarms.length, ref: document.referrer ? new URL(document.referrer).hostname : '', reset: /[?&]reset=/.test(location.search),
     lk: LINK_UID, old: ON_OLD_SITE ? 1 : 0, own: state.settings.owner ? 1 : undefined, tz, lang: (navigator.language || '').slice(0, 12), wd: navigator.webdriver ? 1 : 0, src: (qp.get('utm_source') || qp.get('ref') || '').slice(0, 40), med: (qp.get('utm_medium') || '').slice(0, 30), cmp: (qp.get('utm_campaign') || '').slice(0, 40) });
+  reportMissed();
   if (/[?&]reset=/.test(location.search)) { history.replaceState(null, '', location.pathname); setTimeout(() => toast('すべての設定を削除しました'), 300); }
   // 古い住所：アラームがなければ、そのまま新しい住所へ（引き継ぐものがないため）
   if (ON_OLD_SITE && !state.alarms.length) {
