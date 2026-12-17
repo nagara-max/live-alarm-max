@@ -779,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.1'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.2'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -1444,8 +1444,31 @@ const FEATURED_LOCAL = {
 };
 /* 人気の候補の先頭に必ず出すチャンネル（ランキングより前）。handle があればタップ時に handle で正しいIDを引き直す */
 const PINNED_TOP = {
+  live: [
+    { id: 'UC-hM6YJuNYVAmUWxeIr9FeA', title: 'さくらみこ' },   // ID はホロライブ公式サイトのリンクから
+    { id: 'UC1DCedRgGHBdm81E1llLhOQ', title: '兎田ぺこら' },   // 同上
+    { id: 'UCSFCh5NL4qXrAy9u-u2lX3g', title: '葛葉' },         // ID はにじさんじ公式サイトのリンクから
+  ],
   video: [{ id: 'UCKBT9RsmIdJDxoNXUIXvX6A', handle: '@sanohayatodazo', title: '佐野勇斗だぞ' }],
 };
+/* アイコンがない候補は YouTube から取ってくる（1回の問い合わせでまとめて。取れなければアイコンなしのまま） */
+const thumbCache = {};
+async function fillThumbs(list) {
+  if (!hasApi()) return;
+  const need = list.filter(x => !x.thumb && !thumbCache[x.id]).map(x => x.id).slice(0, 50);
+  if (need.length) {
+    try {
+      const j = await withTimeout(ytGet('channels', { part: 'snippet', id: need.join(','), maxResults: 50 }), 5000);
+      for (const it of j.items || []) { const c = chFrom(it); if (c.thumb) thumbCache[c.id] = c.thumb; }
+    } catch (e) {}
+  }
+  for (const x of list) {
+    if (!x.thumb && !thumbCache[x.id] && x.handle) {   // 書いてあるIDで見つからない時は handle で引き直す
+      try { const c = await withTimeout(channelBy({ forHandle: x.handle }), 5000); if (c) { x.id = c.id; if (c.thumb) thumbCache[c.id] = c.thumb; } } catch (e) {}
+    }
+    if (!x.thumb && thumbCache[x.id]) x.thumb = thumbCache[x.id];
+  }
+}
 function pinTop(list, kind) {
   const pins = PINNED_TOP[kind] || [];
   if (!pins.length) return list;
@@ -1474,6 +1497,7 @@ async function loadTop(n = 5, kind = 'live') {
   } catch (e) {}
   list = fillWithFeatured(list, kind, n);   // サーバーが古い・つながらない時もおすすめは必ず出す
   list = pinTop(list, kind);                // 先頭に固定のおすすめを置く
+  await fillThumbs(list);
   list.forEach(x => { topIndex[x.id] = x; });
   topCache[kind] = { at: ok ? Date.now() : Date.now() - 25 * 60 * 1000, list }; // 取れなかった時は5分後に再取得
   return list.slice(0, n);
