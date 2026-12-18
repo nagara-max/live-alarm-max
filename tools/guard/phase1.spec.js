@@ -490,18 +490,23 @@ async function testActivation(browser, base) {
   console.log('[Task9] はじめに1枚・アラーム0件の画面・統計の wd・PC の QR・Android の画面・鳴る画面の重なり');
   const cfg = Object.assign({}, BASE_CFG, { backendUrl: 'https://prod.invalid/x', testBackendUrl: 'https://be.invalid/x' });
   const VID = 'abcdefghijk', CH = 'UCabcdefghijklmnopqrstuv';
+  const PRESET_CH = 'UCKBT9RsmIdJDxoNXUIXvX6A', PVID = 'presetvid01';
   const KEY = 'liveAlarm.test.v1';
   async function open(u, o = {}) {
     const r = await newPage(browser, base, { config: o.config || cfg, device: o.device, viewport: o.viewport });
     const ev = [];
     if (o.clock) await r.page.clock.install({ time: o.clock });
     await r.page.route('https://prod.invalid/**', route => route.fulfill({ status: 200, body: '' }));
-    await r.page.route('https://be.invalid/**', route => {
+    await r.page.route('https://be.invalid/**', async route => {
       const req = route.request();
       if (req.method() === 'POST') { try { (JSON.parse(req.postData() || 'null').e || []).forEach(x => ev.push(x)); } catch (e) {} return route.fulfill({ status: 200, body: '' }); }
       const q = new URL(req.url()).searchParams, json = b => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(b) });
+      if (o.ytDelay && q.get('a') === 'yt') await new Promise(res => setTimeout(res, o.ytDelay));   // サーバーの返事が遅い時（本番では数秒かかることがある）
       if (q.get('a') === 'yt') {
-        const p = q.get('p');
+        const p = q.get('p'), qq = JSON.parse(q.get('q') || '{}');
+        // お試しのチャンネル（佐野勇斗だぞ）の「最新の動画」：ショート・ライブを除いた再生リスト（UULF）と、ふつうの動画1本
+        if (p === 'playlistItems' && qq.playlistId === 'UULF' + PRESET_CH.slice(2)) return o.presetNoVideo ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: false, status: 404, error: { message: 'not found' } }) }) : json({ ok: true, data: { items: [{ contentDetails: { videoId: PVID } }] } });
+        if (p === 'videos' && qq.id === PVID) return json({ ok: true, data: { items: [{ id: PVID, snippet: { title: 'お試しの最新動画', liveBroadcastContent: 'none', publishedAt: '2026-12-17T10:00:00Z', thumbnails: {} } }] } });
         if (p === 'playlistItems') return json({ ok: true, data: { items: [{ contentDetails: { videoId: VID } }] } });
         if (p === 'videos') return json({ ok: true, data: { items: [{ id: VID, snippet: { title: 'テストのライブ配信', liveBroadcastContent: 'live', thumbnails: {} }, liveStreamingDetails: { actualStartTime: '2026-11-22T00:00:00Z' } }] } });
         return json({ ok: true, data: { items: [] } });
@@ -536,10 +541,13 @@ async function testActivation(browser, base) {
     await page.waitForTimeout(200);
     ok(!(await isOpen(page, '#mIntro')) && await isOpen(page, '#mEdit'), '「アラームを作る」で追加画面（#mEdit）が開く');
     {
-      // 最初のアラームは、お試しのチャンネル（佐野勇斗だぞ・最新の動画）を選んだ状態で開く。見つからなければ空の追加画面
+      // 最初のアラームは、お試しのチャンネル（佐野勇斗だぞ・最新の動画）を選んだ状態で開く（空の追加画面は不合格）
       await page.waitForTimeout(300);
-      const f = await page.evaluate(() => ({ t: document.querySelector('#editTitle').textContent, v: document.querySelector('#fChannel').value, first: document.querySelector('#mEdit').classList.contains('first'), play: editPlay, ch: editChannel && editChannel.id }));
-      ok((f.t === 'まずは1つ作ってみよう' && f.first && f.play === 'video' && /\/channel\/UC/.test(f.v) && !!f.ch) || (f.t === 'アラームを追加' && !f.first && f.v === ''), '  新しいアラームの追加画面（お試しのチャンネル入り、または空）', f);
+      const f = await page.evaluate(() => ({ t: document.querySelector('#editTitle').textContent, v: document.querySelector('#fChannel').value, first: document.querySelector('#mEdit').classList.contains('first'), play: editPlay, ch: editChannel && editChannel.id, res: document.querySelector('#chResult').innerText }));
+      ok(f.t === 'まずは1つ作ってみよう' && f.first && f.play === 'video' && f.v === 'https://www.youtube.com/channel/' + PRESET_CH && f.ch === PRESET_CH && f.res.includes('佐野勇斗だぞ'), '  新しいアラームの追加画面に、お試しのチャンネル（佐野勇斗だぞ・最新の動画）が入っている', f);
+      await page.waitForTimeout(500);
+      const g = await page.evaluate(() => ({ loading: !!(editChannel && editChannel.loading), vid: editChannel && editChannel.latest && editChannel.latest.id, save: document.querySelector('#btnSave').disabled }));
+      ok(!g.loading && g.vid === PVID && !g.save, '  流す動画（最新の動画）も確認でき、保存できる', g);
     }
     ok(await page.evaluate(() => !!state.settings.consentAt && state.settings.introSeen === true && JSON.parse(localStorage.getItem('liveAlarm.test.v1')).settings.consentAt > 0), '  同意（consentAt）・introSeen を記録して保存');
     await flush(page);
@@ -548,6 +556,35 @@ async function testActivation(browser, base) {
     const ao = ev.find(x => x.n === 'app_open');
     ok(!!ao && ao.p.wd === 1 && typeof ao.p.lang === 'string' && ao.p.lang.length > 0, '統計：app_open に wd（自動操作のブラウザは 1）と lang', ao && ao.p);
     ok(errors.length === 0, '初回の「はじめに」で pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // (1a) サーバーの返事が遅くても、開いた瞬間に佐野勇斗だぞが入っている。返事の前に閉じたら、その記録が残る
+  {
+    const { ctx, page, errors, ev } = await open('/', { device: 'iPhone 13', ytDelay: 4000 });
+    await page.click('#introNext');
+    await page.waitForTimeout(100);
+    const f = await page.evaluate(() => ({ t: document.querySelector('#editTitle').textContent, v: document.querySelector('#fChannel').value, ch: editChannel && editChannel.id, res: document.querySelector('#chResult').innerText, loading: !!(editChannel && editChannel.loading) }));
+    ok(f.t === 'まずは1つ作ってみよう' && f.v.endsWith(PRESET_CH) && f.ch === PRESET_CH && f.res.includes('佐野勇斗だぞ') && f.res.includes('確認中') && f.loading, 'サーバーの返事が遅くても、開いてすぐ佐野勇斗だぞが入っている（流す動画は確認中）', f);
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => closeModal('mEdit'));
+    await flush(page);
+    const shownEv = ev.find(x => x.n === 'preset_shown'), cancel = ev.find(x => x.n === 'editor_cancel');
+    ok(!!shownEv && shownEv.p.ch === PRESET_CH, '  統計：返事を待たずに preset_shown', shownEv && shownEv.p);
+    ok(!!cancel && cancel.p.preset === 1 && cancel.p.loading === 1 && cancel.p.ch_ok === true && cancel.p.ms >= 1000, '  統計：確認中に閉じると editor_cancel に preset:1・loading:1・ms', cancel && cancel.p);
+    ok(errors.length === 0, '返事が遅い時の最初のアラームで pageerror 0 件', errors);
+    await ctx.close();
+  }
+  // (1a') お試しのチャンネルに流せる動画がない時は、いつもの空の追加画面（ライブ）に戻す
+  {
+    const { ctx, page, errors, ev } = await open('/', { device: 'iPhone 13', presetNoVideo: true });
+    await page.click('#introNext');
+    await page.waitForTimeout(800);
+    const f = await page.evaluate(() => ({ t: document.querySelector('#editTitle').textContent, v: document.querySelector('#fChannel').value, first: document.querySelector('#mEdit').classList.contains('first'), play: editPlay, ch: editChannel }));
+    ok(f.t === 'アラームを追加' && !f.first && f.v === '' && f.play === 'live' && !f.ch, '流せる動画がなければ空の追加画面（ライブ）に戻す', f);
+    await flush(page);
+    const fail = ev.find(x => x.n === 'preset_fail');
+    ok(!!fail && fail.p.why === 'novideo', '  統計：preset_fail { why: novideo }', fail && fail.p);
+    ok(errors.length === 0, 'お試しのチャンネルに動画がない時 pageerror 0 件', errors);
     await ctx.close();
   }
   // (1b) 「使い方を見る」→ 今までの3枚。最後の「同意してはじめる」でも追加画面
