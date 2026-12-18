@@ -779,7 +779,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.4'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.5'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -2244,7 +2244,7 @@ function closeModal(id) {
   const m = $('#' + id); if (!m.classList.contains('open')) return;
   m.classList.remove('open');
   // 途中離脱の記録
-  if (id === 'mEdit' && !editSaved) track('editor_cancel', { typed: !!$('#fChannel').value.trim(), ch_ok: !!editChannel, isNew: editIsNew });
+  if (id === 'mEdit' && !editSaved) track('editor_cancel', { typed: !!$('#fChannel').value.trim(), ch_ok: !!editChannel, isNew: editIsNew, preset: editPreset ? 1 : undefined, loading: editChannel && editChannel.loading ? 1 : undefined, ms: editPreset ? Date.now() - presetAt : undefined });
   if (id === 'mIntro' && !introFinished) {
     track('intro_close', { i: slideIdx, total: SLIDES.length });
     // 閉じた場合も「見た」として記録し、次から自動では出さない（いつでも「使いかた」から見られる）
@@ -2361,26 +2361,26 @@ function openEditor(a, asCopy, noPreset) {
   $('#mEdit .sheet').scrollTop = 0;
   if (editPreset) applyFirstPreset();
 }
-/* お試しのチャンネル：ハンドルで探し、見つからなければチャンネルIDで探す。どちらもだめなら空のまま */
+/* お試しのチャンネル：通信を待たずに、開いた瞬間に選んだ状態で見せる。
+ *  以前はサーバーの返事（数秒かかることがある）を待ってから入れていたため、その前に閉じられると空の画面のままで、統計にも何も残らなかった。
+ *  チャンネルIDは決まっているので、すぐ入れて、流す動画の確認だけを後から行う。動画が1本もなければ空の追加画面に戻す */
 const FIRST_PRESET = { handle: '@sanohayatodazo', id: 'UCKBT9RsmIdJDxoNXUIXvX6A', title: '佐野勇斗だぞ', play: 'video' };
-async function applyFirstPreset() {
-  const seq = ++chSeq, ed = editing;
-  let c = null;
-  try { c = await channelBy({ forHandle: FIRST_PRESET.handle }); } catch (e) {}
-  if (!c) { try { c = await channelBy({ id: FIRST_PRESET.id }); } catch (e) {} }
-  // 待っている間に自分でチャンネルを入れた・閉じた時は何もしない
-  if (seq !== chSeq || editing !== ed || !editPreset || editChannel || !$('#mEdit').classList.contains('open')) return;
-  if (!c) {
-    // 見つからない時は、いつもの空の追加画面に戻す
-    editPreset = false; $('#mEdit').classList.remove('first'); $('#editTitle').textContent = 'アラームを追加';
-    if (editPlay === FIRST_PRESET.play) setPlay('live', true);
-    track('preset_fail', { handle: FIRST_PRESET.handle });
-    return;
-  }
+let presetAt = 0;
+function applyFirstPreset() {
+  const c = { id: FIRST_PRESET.id, title: FIRST_PRESET.title, thumb: thumbCache[FIRST_PRESET.id] || '' };
   $('#fChannel').value = 'https://www.youtube.com/channel/' + c.id; lastChecked = $('#fChannel').value;
-  editPresetId = c.id;
+  editPresetId = c.id; presetAt = Date.now();
   track('preset_shown', { ch: c.id, title: c.title, play: editPlay });
   pickChannel(c);
+}
+/* お試しのチャンネルで流す動画が見つからない時：いつもの空の追加画面に戻す */
+function presetFail(why) {
+  track('preset_fail', { handle: FIRST_PRESET.handle, why, ms: Date.now() - presetAt });
+  editPreset = false; editChannel = null; lastChecked = '';
+  $('#mEdit').classList.remove('first'); $('#editTitle').textContent = 'アラームを追加';
+  $('#fChannel').value = '';
+  renderChResult();
+  if (editPlay === FIRST_PRESET.play) { setPlay('live', true); renderTop(); }
 }
 const PLAY_HINT = {
   live: '配信中のライブがあればそれを、なければ直近のライブ配信のアーカイブを流します。ライブ配信をしていないチャンネルは最新の動画を流します（配信予定の枠は流しません）。',
@@ -2550,6 +2550,10 @@ async function loadLatestPreview() {
     track('latest_preview', { ch: ch.id, title: ch.title, found: !!ch.latest, live: !!ch.latest?.isLive, vid: ch.latest?.id, play, fallback: !!ch.latest?.fallback });
   } catch (e) { ch.latest = undefined; ch.previewErr = explain(e).t; }
   if (editChannel !== ch) return;
+  if (!ch.thumb && thumbCache[ch.id]) ch.thumb = thumbCache[ch.id];
+  const isPreset = editPreset && ch.id === editPresetId;
+  if (isPreset && ch.latest === null) { presetFail('novideo'); return; }
+  if (isPreset && ch.latest) track('preset_ready', { ch: ch.id, vid: ch.latest.id, ms: Date.now() - presetAt });
   if (ch.latest === null) {
     // 流せる動画が1本もないチャンネルはエラーにして、同じ種類で人気のチャンネルを出す
     const e = mkErr(play === 'video' ? 'noLongVideo' : 'novideo');
