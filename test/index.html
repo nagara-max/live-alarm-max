@@ -672,6 +672,16 @@ html:not(.public) .pubonly{display:none!important}
   <div class="note" id="movedIosNote" style="display:none">📲 <b>ホーム画面に追加し直してください。</b>アプリのように全画面で使えて、設定も消えにくくなります。古いホーム画面のアイコンは、長押しして削除してかまいません。<br><button type="button" class="btn sm" data-a2hs="moved" style="margin-top:8px">ホーム画面に追加するやり方（画像つき）</button></div>
   <div class="footbar"><span class="spacer"></span><button class="btn primary" data-close>閉じる</button></div>
 </div></div>
+<!-- PC：保存した後の注意（朝に鳴らすために） -->
+<div class="modal" id="mPcTip"><div class="sheet hasfoot">
+  <h2 style="margin:4px 0 10px">💻 朝に鳴らすために、2つだけ</h2>
+  <ol style="margin:0 0 10px;padding-left:1.3em;line-height:1.7">
+    <li><b>このタブを開いたまま</b>にしてください。閉じると鳴りません（他のタブやアプリを使っていても大丈夫です）。</li>
+    <li><b>PC をスリープさせない</b>でください。スリープ中や、ノートPCのふたを閉じている間は鳴りません。</li>
+  </ol>
+  <div class="note">このタブを表示している間は、画面が自動で消えないようにしています。別のアプリを前に出している時はスリープすることがあるので、寝る前は「おやすみ」を押すか、電源の設定で「スリープしない」にしておくと確実です。</div>
+  <div class="footbar"><button class="btn" id="pcTipOk">わかった</button><span class="spacer"></span><button class="btn primary" id="pcTipSleep">🌙 おやすみにする</button></div>
+</div></div>
 <!-- ホーム画面に追加のやり方 -->
 <div class="modal" id="mA2hs"><div class="sheet hasfoot">
   <div class="sheethead"><h2>📲 ホーム画面に追加しよう</h2></div>
@@ -779,7 +789,7 @@ const IS_TEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /\/test\
 const _burl = String((IS_TEST && CFG.testBackendUrl) || CFG.backendUrl || '').trim();
 const BACKEND = /^https:\/\//.test(_burl) ? _burl : '';
 const PUBLIC = !!BACKEND;
-const APP_VERSION = '1.16.5'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
+const APP_VERSION = '1.16.6'; // ← 公開ファイルを更新するたびに数字を上げる（利用者に更新案内が出ます）
 if (PUBLIC) document.documentElement.classList.add('public');
 const hasApi = () => PUBLIC || !!state.apiKey;
 
@@ -2134,7 +2144,7 @@ function stopStandby() {
   standbyOn = false; $('#standby').classList.remove('open', 'show'); $('#app').classList.remove('fadeout');
   syncAudioMode();
   if (!silentWanted() && !chimeViaSilent) silentEl.pause();   // スヌーズ中（アラーム音オン）は無音のループを続ける
-  if (!(isMobile && hasActiveAlarm())) { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+  if (!hasActiveAlarm()) { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }   // 有効なアラームがある間は、PC・スマホとも画面の点灯維持を続ける
 }
 function updateStandby() {
   if (!standbyOn) return;
@@ -2725,6 +2735,8 @@ $('#btnSave').addEventListener('click', async () => {
   if (editIsNew) setTimeout(() => { const el = document.querySelector(`[data-card="${a.id}"]`); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
   const nx = nextOccurrence(a);
   toast(nx ? `保存しました。次は ${fmtDate(nx)} に鳴ります` : '保存しました');
+  keepAwakeIfNeeded();
+  if (!isMobile && a.enabled && !state.settings.pcTipShown) { state.settings.pcTipShown = true; save(); setTimeout(() => { openModal('mPcTip'); track('pc_tip_shown', { isNew: editIsNew }); }, 700); }
   if (!a.lastVideo) resolveVideo(a).then(render).catch(() => {});
   if (A2_ON && !state.settings.a2AutoShown) { state.settings.a2AutoShown = true; save(); setTimeout(() => openA2hs('after_save'), 1200); }
   if (IN_APP && !state.settings.inAppAsked) { state.settings.inAppAsked = true; save(); setTimeout(() => openInAppSheet('after_save'), 1400); }
@@ -2734,7 +2746,7 @@ $('#btnDelete').addEventListener('click', () => {
   track('alarm_delete', { ch: editing.channelId });
   editSaved = true;
   if (state.snooze && state.snooze.id === editing.id) cancelSnooze('delete');
-  state.alarms = state.alarms.filter(x => x.id !== editing.id); save(); closeModal('mEdit'); render(); toast('削除しました');
+  state.alarms = state.alarms.filter(x => x.id !== editing.id); save(); closeModal('mEdit'); render(); releaseWakeIfIdle(); toast('削除しました');
 });
 $('#alarmList').addEventListener('click', e => {
   if (e.target.closest('.sw')) return;   // オン/オフのスイッチは開閉しない
@@ -2757,6 +2769,7 @@ $('#alarmList').addEventListener('change', e => {
   a.enabled = e.target.checked; a.savedAt = Date.now();
   if (state.snooze && state.snooze.id === a.id) cancelSnooze('toggle');
   save(); render();
+  if (a.enabled) keepAwakeIfNeeded(); else releaseWakeIfIdle();
   track('alarm_toggle', { on: a.enabled, ch: a.channelId });
   toast(a.enabled ? 'オンにしました' : 'オフにしました', 1500);
 });
@@ -2862,9 +2875,16 @@ $('#importFile').addEventListener('change', async e => {
 
 /* ---------- 「画面を暗くする」を押さなくても鳴るように ----------
  *  - どこかをタップした時点で、音を出す許可を取っておく（iPhone はタップの中でしか許可できない）
- *  - スマホは有効なアラームがある間、画面が自動で消えないようにする（消える＝ロックされると鳴らせない） */
+ *  - 有効なアラームがある間は、画面が自動で消えないようにする
+ *    スマホ：消える＝ロックされると鳴らせない／PC：画面が消えたあと PC がスリープすると鳴らせない（タブを表示している間だけ効く） */
 const hasActiveAlarm = () => state.alarms.some(a => a.enabled && a.channelId);
-function keepAwakeIfNeeded() { if (isMobile && hasActiveAlarm() && !wakeLock && document.visibilityState === 'visible') requestWake(); }
+let keepAwakeTracked = false;
+async function keepAwakeIfNeeded() {
+  if (!hasActiveAlarm() || wakeLock || document.visibilityState !== 'visible') return;
+  await requestWake();
+  if (!isMobile && !keepAwakeTracked) { keepAwakeTracked = true; track('keep_awake', { ok: !!wakeLock, standby: standbyOn }); }
+}
+function releaseWakeIfIdle() { if (!hasActiveAlarm() && !standbyOn && wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; } }
 ['pointerdown', 'touchend', 'keydown'].forEach(t => document.addEventListener(t, () => {
   lastTapAt = Date.now();   // 起きている人には、アラーム音を少し待つため
   unlockAudio(); keepAwakeIfNeeded();
@@ -2880,6 +2900,8 @@ $('#btnStandby').addEventListener('click', () => {
   startStandby();                        // タップ中に開始（音声・画面点灯維持の許可のため）
 });
 
+$('#pcTipOk').addEventListener('click', () => { track('pc_tip_ok', {}); closeModal('mPcTip'); });
+$('#pcTipSleep').addEventListener('click', () => { track('pc_tip_sleep', {}); closeModal('mPcTip'); $('#btnStandby').click(); });   // タップの中で「おやすみ」を始める（画面の点灯維持の許可のため）
 $('#sbExit').addEventListener('click', stopStandby);   // 終了してもスヌーズは残す（アプリを開いていれば鳴る。一覧の上の帯で取り消せる）
 $('#sbSnzCancel').addEventListener('click', () => { cancelSnooze('user'); toast('スヌーズをやめました', 2000); });
 $('#snzBarCancel').addEventListener('click', () => { cancelSnooze('user'); toast('スヌーズを取り消しました', 2000); });
